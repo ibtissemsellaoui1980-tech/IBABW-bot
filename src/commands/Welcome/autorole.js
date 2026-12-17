@@ -76,23 +76,19 @@ export default {
             try {
                 const config = await getWelcomeConfig(client, guild.id);
                 const existingRoles = config.roleIds || [];
-                const currentRoleId = existingRoles[0] || null;
-
-                if (currentRoleId === role.id) {
+                if (existingRoles.includes(role.id)) {
                     logger.info(`[Autorole] User ${interaction.user.tag} tried to add duplicate role ${role.name} (${role.id}) in ${guild.name}`);
                     return await replyUserError(interaction, { type: ErrorTypes.UNKNOWN, message: `The role ${role} is already set to be auto-assigned.` });
                 }
 
                 await updateWelcomeConfig(client, guild.id, {
-                    roleIds: [role.id]
+                    roleIds: [...new Set([...existingRoles, role.id])]
                 });
 
-                logger.info(`[Autorole] Set single auto-role to ${role.name} (${role.id}) in ${guild.name} by ${interaction.user.tag}`);
+                logger.info(`[Autorole] Added auto-role ${role.name} (${role.id}) in ${guild.name} by ${interaction.user.tag}`);
                 await InteractionHelper.safeEditReply(interaction, {
                     embeds: [createAutoroleInfoEmbed(
-                        currentRoleId
-                            ? `✅ Auto-role updated to ${role}. Only one auto-role is allowed.`
-                            : `✅ Auto-role set to ${role}.`
+                        `✅ Added ${role} to auto-assigned roles.`
                     )],
                     flags: MessageFlags.Ephemeral
                 });
@@ -144,15 +140,9 @@ export default {
                 const config = await getWelcomeConfig(client, guild.id);
                 const autoRoles = Array.isArray(config.roleIds) ? config.roleIds : [];
 
-                const singleRoleIds = autoRoles.length > 1 ? [autoRoles[0]] : autoRoles;
-                if (singleRoleIds.length !== autoRoles.length) {
-                    await updateWelcomeConfig(client, guild.id, {
-                        roleIds: singleRoleIds
-                    });
-                    logger.info(`[Autorole] Trimmed auto-role list to one role in ${interaction.guild.name}`);
-                }
+                const configuredRoleIds = [...new Set(autoRoles)];
 
-                if (singleRoleIds.length === 0) {
+                if (configuredRoleIds.length === 0) {
                     return InteractionHelper.safeEditReply(interaction, {
                         embeds: [createAutoroleInfoEmbed(`ℹ️ No role is set to be auto-assigned.${conflictSummary ?`\n\n⚠️ Setup blockers:\n${conflictSummary}`: ''}`)],
                         flags: MessageFlags.Ephemeral
@@ -163,7 +153,7 @@ export default {
                 const validRoles = [];
                 const invalidRoleIds = [];
                 
-                for (const roleId of singleRoleIds) {
+                for (const roleId of configuredRoleIds) {
                     const role = roles.get(roleId);
                     if (role) {
                         validRoles.push(role);
@@ -174,7 +164,7 @@ export default {
 
                 if (invalidRoleIds.length > 0) {
                     logger.info(`[Autorole] Cleaning up ${invalidRoleIds.length} invalid role(s) from guild ${interaction.guild.name}`);
-                    const updatedRoles = singleRoleIds.filter(id => !invalidRoleIds.includes(id));
+                    const updatedRoles = configuredRoleIds.filter(id => !invalidRoleIds.includes(id));
                     await updateWelcomeConfig(client, guild.id, {
                         roleIds: updatedRoles
                     });
@@ -189,9 +179,9 @@ export default {
 
                 const embed = new EmbedBuilder()
                     .setColor(getColor('info'))
-                    .setTitle('Auto-Assigned Role')
-                    .setDescription(`${validRoles[0]}${conflictSummary ?`\n\n⚠️ Setup blockers:\n${conflictSummary}`: ''}`)
-                    .setFooter({ text: 'Only one auto-role can be configured.' });
+                    .setTitle('Auto-Assigned Roles')
+                    .setDescription(`${validRoles.map(role => `• ${role}`).join('\n')}${conflictSummary ?`\n\n⚠️ Setup blockers:\n${conflictSummary}`: ''}`)
+                    .setFooter({ text: `${validRoles.length} auto-role(s) configured.` });
 
                 await InteractionHelper.safeEditReply(interaction, {
                     embeds: [embed],
