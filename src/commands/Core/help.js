@@ -40,11 +40,13 @@ const CATEGORY_ICONS = {
     Birthday: "🎂",
     "Join To Create": "🔌",
     Verification: "✅",
+    Logging: "📝",
+    "Server Stats": "📈",
 };
 
 function formatCategoryName(rawCategory) {
     return rawCategory
-        .replace(/_/g, '')
+        .replace(/_/g, ' ')
         .replace(/([a-z])([A-Z])/g, '$1 $2')
         .replace(/\b\w/g, (char) => char.toUpperCase());
 }
