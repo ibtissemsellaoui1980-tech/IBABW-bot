@@ -5,6 +5,7 @@ import {
 } from 'discord.js';
 
 import { isBotOwner } from '../../config/bot.js';
+import { logger } from '../../utils/logger.js';
 const COOLDOWN_MS = 12 * 60 * 60 * 1000;
 const DEFAULT_DAILY_LIMIT = 3;
 const MAX_LOGS = 5000;
