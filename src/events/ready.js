@@ -1,4 +1,4 @@
-import { ActivityType, Events } from "discord.js";
+import { Events } from "discord.js";
 import { logger, startupLog } from "../utils/logger.js";
 import config from "../config/application.js";
 import { reconcileReactionRoleMessages } from "../services/reactionRoleService.js";
@@ -17,27 +17,17 @@ export default {
       startupLog(`Serving ${client.guilds.cache.size} guild(s)`);
       startupLog(`Loaded ${client.commands.size} commands`);
 
-      // Set presence immediately: later startup tasks must not prevent it.
+      // Apply the presence configured in src/config/bot.js.
       try {
-        const presence = client.user.setPresence({
-          status: "online",
-          activities: [{
-            name: "Im_Bad_At_BW",
-            type: ActivityType.Streaming,
-            url: "https://youtube.com/@Im_Bad_At_BW",
-            buttons: [{
-              label: "Watch",
-              url: "https://youtube.com/@Im_Bad_At_BW",
-            }],
-          }],
-        });
-        startupLog(`Streaming presence submitted: ${JSON.stringify(presence.activities.map(activity => ({
+        const presence = client.user.setPresence(config.bot.presence);
+        startupLog(`Configured presence submitted: ${JSON.stringify(presence.activities.map(activity => ({
           name: activity.name,
           type: activity.type,
           url: activity.url ?? null,
-        })))}`);
+          buttons: activity.buttons ?? [],
+        }))) }`);
       } catch (presenceError) {
-        logger.error("Failed to set streaming presence:", presenceError);
+        logger.error("Failed to set configured presence:", presenceError);
       }
 
       await applyBotNameStyleToAllGuilds(client);
