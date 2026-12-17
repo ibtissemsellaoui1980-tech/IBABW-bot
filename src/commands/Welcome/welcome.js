@@ -32,6 +32,7 @@ export default {
                     option.setName('ping')
                         .setDescription('Whether to ping the user in the welcome message')
                         .setRequired(false))
+        )
         .addSubcommand(subcommand => subcommand.setName('test').setDescription('Send a test welcome message to the configured channel')),
 
     async execute(interaction) {
