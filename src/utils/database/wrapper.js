@@ -158,12 +158,8 @@ export async function initializeDatabase() {
         return { db };
     } catch (error) {
         logger.error('❌ Database Initialization Error:', error);
-
-        if (error.code === 'SCHEMA_VERSION_MISMATCH') {
-            throw error;
-        }
-
-        return { db };
+        // Do not let the bot continue with an uninitialized, non-persistent database.
+        throw error;
     }
 }
 
