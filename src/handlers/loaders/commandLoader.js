@@ -333,15 +333,39 @@ async function registerGlobalCommands(client, clientId, commands, totalSubcomman
 }
 
 export async function registerCommands(client, options = {}) {
-    const { clientId = null } = options;
+    const { clientId = client.application?.id || null } = options;
+    const { commands, totalSubcommands } = collectCommandPayloads(client);
+    const tierCommandCount = [...client.commands.values()].filter(command =>
+        command.filePath?.replace(/\\/g, '/').endsWith('/Community/TierTesting.js')
+    ).length;
+
+    logger.info(`Command registration diagnostics: ${client.commands.size} loaded commands; ${tierCommandCount} Tier Testing commands; application ID ${clientId || 'MISSING'}.`);
+
+    let globalError = null;
+    let guildError = null;
 
     try {
-        const { commands, totalSubcommands } = collectCommandPayloads(client);
         await registerGlobalCommands(client, clientId, commands, totalSubcommands);
+    } catch (error) {
+        globalError = error;
+        logger.error('Global slash-command registration failed:', error);
+    }
+
+    // Attempt guild registration even if global registration fails. Guild commands
+    // are the immediate-availability path for Tier Testing.
+    try {
+        if (!clientId) throw new Error('CLIENT_ID (or client.application.id) is missing.');
         await registerTierTestingGuildCommands(client, clientId);
     } catch (error) {
-        logger.error('Error registering commands:', error);
-        throw error;
+        guildError = error;
+        logger.error('Tier Testing guild-command registration failed:', error);
+    }
+
+    if (globalError || guildError) {
+        throw new Error([
+            globalError ? `Global registration: ${globalError.message}` : null,
+            guildError ? `Guild registration: ${guildError.message}` : null
+        ].filter(Boolean).join(' | '));
     }
 }
 
