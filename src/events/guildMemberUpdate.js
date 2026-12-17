@@ -1,6 +1,7 @@
 import { Events } from 'discord.js';
 import { logEvent, EVENT_TYPES } from '../services/loggingService.js';
 import { logger } from '../utils/logger.js';
+import { getServerCounters, updateCounter } from '../services/serverstatsService.js';
 
 export default {
   name: Events.GuildMemberUpdate,
@@ -9,6 +10,15 @@ export default {
   async execute(oldMember, newMember) {
     try {
       if (!newMember.guild) return;
+
+      if (oldMember.premiumSinceTimestamp !== newMember.premiumSinceTimestamp) {
+        try {
+          const counters = await getServerCounters(newMember.client, newMember.guild.id);
+          for (const counter of counters) {
+            if (counter?.type === 'boosts' && counter.channelId && counter.enabled !== false) await updateCounter(newMember.client, newMember.guild, counter);
+          }
+        } catch (error) { logger.debug('Error updating boost counter:', error); }
+      }
 
       if (oldMember.nickname !== newMember.nickname) {
         await logEvent({
