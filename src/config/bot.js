@@ -393,7 +393,7 @@ export const botConfig = {
       // Channel type used for counters (typically "voice").
       type: "voice",
       // Channel name format. `{count}` is replaced automatically.
-      channelName: "{name}-{count}",
+      channelName: "{name}: {count}",
     },
     permissions: {
       // Default denied permissions for the counter channel.
@@ -425,6 +425,11 @@ export const botConfig = {
         description: "Total human members (non-bots)",
         getCount: (guild) =>
           guild.members.cache.filter((m) => !m.user.bot).size.toString(),
+      },
+      boosts: {
+        name: "🚀 Server Boosts",
+        description: "Total server boosts",
+        getCount: (guild) => (guild.premiumSubscriptionCount ?? 0).toString(),
       },
     },
   },
