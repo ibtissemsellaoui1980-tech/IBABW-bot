@@ -11,21 +11,20 @@ export const botConfig = {
   // - "invisible" = appears offline
   presence: {
     // Current online state shown on Discord.
-    status: "dnd",
+    status: "online",
 
     // Activity lines shown under the bot name.
-    // `type` number mapping from Discord:
-    // 0 = Playing
-    // 1 = Streaming
-    // 2 = Listening
-    // 3 = Watching
-    // 4 = Custom
-    // 5 = Competing
     activities: [
       {
         name: "Im_Bad_At_BW",
         type: 1, // Streaming
         url: "https://youtube.com/@Im_Bad_At_BW",
+        buttons: [
+          {
+            label: "Watch",
+            url: "https://youtube.com/@Im_Bad_At_BW",
+          },
+        ],
       },
     ],
   },
