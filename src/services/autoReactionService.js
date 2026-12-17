@@ -24,7 +24,7 @@ export function normalizeReactionEmoji(value) {
 }
 
 export async function applyConfiguredReaction(message, emoji) {
-  if (!message || !emoji || message.author?.bot || !message.guild) return false;
+  if (!message || !emoji || !message.guild) return false;
   try {
     await message.react(emoji);
     return true;
