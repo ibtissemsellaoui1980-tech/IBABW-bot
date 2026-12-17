@@ -9,7 +9,7 @@ import { logger } from '../../utils/logger.js';
 const COOLDOWN_MS = 12 * 60 * 60 * 1000;
 const DEFAULT_DAILY_LIMIT = 3;
 const MAX_LOGS = 5000;
-const GAMEMODES = ['Sword', 'Enchanted Sword', 'Pot', 'Soup', 'Hole', 'UHC', 'Bedwars', 'Skywars'];
+const GAMEMODES = ['Sword', 'Enchant', 'Combo', 'Pot', 'Soup', 'Hole', 'UHC', 'Bedwars', 'Skywars'];
 const KEY = guildId => `guild:${guildId}:ibabw:tier-testing`;
 const writeQueues = new Map();
 
