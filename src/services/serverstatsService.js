@@ -21,6 +21,11 @@ export const COUNTER_TYPE_CONFIG = {
     label: 'Bots Only',
     baseName: 'Bots',
     emoji: '🤖'
+  },
+  boosts: {
+    label: 'Server Boosts',
+    baseName: 'Boosts',
+    emoji: '🚀'
   }
 };
 
@@ -82,7 +87,8 @@ export async function getGuildCounterStats(guild) {
   return {
     totalCount,
     botCount,
-    humanCount
+    humanCount,
+    boostCount: guild.premiumSubscriptionCount ?? 0
   };
 }
 
@@ -96,6 +102,8 @@ export async function getCounterCount(guild, type) {
       return stats.botCount;
     case 'members_only':
       return stats.humanCount;
+    case 'boosts':
+      return stats.boostCount;
     default:
       return null;
   }
