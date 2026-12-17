@@ -50,11 +50,13 @@ const integer = (name, description, required = true, min_value, max_value) => ({
 const user = (name, description, required = true) => ({ type: 6, name, description, required });
 const role = (name, description, required = true) => ({ type: 8, name, description, required });
 const channel = (name, description, required = true, channel_types = [4]) => ({ type: 7, name, description, required, channel_types });
+const textChannel = (name, description, required = true) => channel(name, description, required, [0, 5]);
 
 const gamemodeChoices = GAMEMODES.map(value => ({ name: value, value }));
 const tierChoices = ['HT1','LT1','HT2','LT2','HT3','LT3','HT4','LT4','HT5','LT5'].map(value => ({ name: value, value }));
 
 const commands = [
+  { data: command('tiertestinglogschannel', 'Set the channel where tier-testing audit logs are posted.', [textChannel('channel', 'Audit log channel')]), execute },
   { data: command('tiertesterrole', 'Configure the role allowed to manage tier testing.', [role('role', 'Tier Tester role')]), execute: execute },
   { data: command('tiertestpingrole', 'Configure the role pinged for new tier tests.', [role('role', 'Tier Test Ping role')]), execute },
   { data: command('ticketcategory', 'Set the category used for private tier-test tickets.', [channel('category', 'Ticket category')]), execute },
@@ -76,7 +78,7 @@ function defaultState() {
   return {
     version: 2, tests: {}, ticketCategoryId: null, blacklistedUsers: [], blacklistEntries: {},
     cooldowns: {}, dailyLimit: DEFAULT_DAILY_LIMIT, dailyUsage: {}, testerRoleId: null,
-    pingRoleId: null, logs: []
+    pingRoleId: null, logsChannelId: null, logs: []
   };
 }
 
@@ -122,6 +124,14 @@ async function addLog(client, guildId, state, type, actorId, details = {}) {
   state.logs.push(entry);
   if (state.logs.length > MAX_LOGS) state.logs.splice(0, state.logs.length - MAX_LOGS);
   await saveState(client, guildId, state);
+  if (state.logsChannelId) {
+    const logChannel = await client.channels.fetch(state.logsChannelId).catch(() => null);
+    if (logChannel?.isTextBased() && typeof logChannel.send === 'function') {
+      const detailsText = Object.entries(details).filter(([key, value]) => value !== null && value !== undefined && typeof value !== 'object').map(([key, value]) => `**${key}:** ${String(value).slice(0, 400)}`).join('\n');
+      const embed = new EmbedBuilder().setColor(0x5865f2).setTitle(`Tier Testing · ${type}`).setDescription(`${actorId ? `**Actor:** <@${actorId}>\n` : ''}**Event ID:** \`${entry.id}\`\n**Time:** <t:${Math.floor(Date.now() / 1000)}:F>${detailsText ? `\n\n${detailsText}` : ''}`).setFooter({ text: `Guild ID: ${guildId}` });
+      await logChannel.send({ embeds: [embed], allowedMentions: { parse: [] } }).catch(error => logger.warn?.('Could not post tier-testing audit log:', error));
+    }
+  }
   return entry;
 }
 
@@ -254,6 +264,16 @@ async function execute(interaction, _guildConfig, client) {
   const name = interaction.commandName;
   const admin = interaction.memberPermissions?.has(PermissionFlagsBits.Administrator);
   const tester = isTester(interaction, state);
+
+  if (name === 'tiertestinglogschannel') {
+    if (!admin) return interaction.reply({ content: 'Only server administrators can configure the tier-testing log channel.', ephemeral: true });
+    const selected = interaction.options.getChannel('channel', true);
+    if (!selected.isTextBased() || typeof selected.send !== 'function') return interaction.reply({ content: 'Choose a text channel.', ephemeral: true });
+    state.logsChannelId = selected.id;
+    await saveState(client, interaction.guildId, state);
+    await addLog(client, interaction.guildId, state, 'logs-channel-updated', interaction.user.id, { channelId: selected.id, channelName: selected.name });
+    return interaction.reply({ content: `Tier-testing audit logs will now be posted in ${selected}.`, ephemeral: true });
+  }
 
   if (name === 'tiertesterrole' || name === 'tiertestpingrole') {
     if (!admin) return interaction.reply({ content: 'Only server administrators can configure this role.', ephemeral: true });
