@@ -23,9 +23,9 @@ export const botConfig = {
     // 5 = Competing
     activities: [
       {
-        name: "Custom Status", // required by Discord API, not shown in the client
-        state: "@Im_Bad_At_BW on yt",     // this is what people actually see
-        type: 4,               // Custom
+        name: "Im_Bad_At_BW",
+        type: 1, // Streaming
+        url: "https://youtube.com/@Im_Bad_At_BW",
       },
     ],
   },
