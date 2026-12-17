@@ -1,4 +1,5 @@
 import { Events } from 'discord.js';
+import { getAutoReactionConfig, applyConfiguredReaction } from '../services/autoReactionService.js';
 import { logger } from '../utils/logger.js';
 import { getLevelingConfig, getUserLevelData } from '../services/leveling/leveling.js';
 import { addXp } from '../services/leveling/xpSystem.js';
@@ -29,6 +30,14 @@ export default {
       if (message.author.bot || !message.guild) return;
 
       logger.debug(`Message received from ${message.author.tag}: ${message.content}`);
+
+      try {
+        const autoReactions = await getAutoReactionConfig(client, message.guild.id);
+        const configuredReaction = autoReactions.channels?.[message.channel.id];
+        if (configuredReaction?.emoji) await applyConfiguredReaction(message, configuredReaction.emoji);
+      } catch (error) {
+        logger.error('Error applying automatic message reaction:', error);
+      }
 
       const countingProcessed = await handleCountingGame(message, client);
       if (countingProcessed) {
