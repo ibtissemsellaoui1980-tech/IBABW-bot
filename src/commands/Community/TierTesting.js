@@ -4,7 +4,7 @@ import {
   TextInputBuilder, TextInputStyle
 } from 'discord.js';
 
-const OWNER_ID = '1480595747366768790';
+import { isBotOwner } from '../../config/bot.js';
 const COOLDOWN_MS = 12 * 60 * 60 * 1000;
 const DEFAULT_DAILY_LIMIT = 3;
 const MAX_LOGS = 5000;
@@ -101,7 +101,11 @@ async function addLog(client, guildId, state, type, actorId, details = {}) {
 }
 
 function isTester(interaction, state) {
-  return Boolean(state.testerRoleId && interaction.member?.roles?.cache?.has(state.testerRoleId));
+  const roles = interaction.member?.roles;
+  return Boolean(state.testerRoleId && (
+    roles?.cache?.has?.(state.testerRoleId) ||
+    (Array.isArray(roles) && roles.includes(state.testerRoleId))
+  ));
 }
 function isBlacklisted(state, userId) {
   const entry = state.blacklistEntries[userId];
@@ -166,6 +170,7 @@ async function transcript(channel) {
 
 async function createTicket(interaction, client, state, test, ign) {
   await interaction.deferReply({ ephemeral: true });
+  const previousCooldown = state.cooldowns[interaction.user.id]?.[test.gamemode];
   test.count += 1;
   test.closed = test.count >= test.max;
   await saveState(client, interaction.guildId, state);
@@ -203,6 +208,11 @@ async function createTicket(interaction, client, state, test, ign) {
     test.count = Math.max(0, test.count - 1);
     test.closed = test.count >= test.max;
     test.ticketChannels = (test.ticketChannels || []).filter(id => id !== ticketChannel?.id);
+    if (state.cooldowns[interaction.user.id]) {
+      if (previousCooldown === undefined) delete state.cooldowns[interaction.user.id][test.gamemode];
+      else state.cooldowns[interaction.user.id][test.gamemode] = previousCooldown;
+      if (Object.keys(state.cooldowns[interaction.user.id]).length === 0) delete state.cooldowns[interaction.user.id];
+    }
     await saveState(client, interaction.guildId, state);
     await refreshTest(client, test).catch(() => {});
     throw error;
@@ -365,7 +375,7 @@ async function execute(interaction, _guildConfig, client) {
   }
 
   if (name === 'reseteveryonetier') {
-    if (interaction.user.id !== OWNER_ID) return interaction.reply({ content: 'Only the bot owner can use this command.', ephemeral: true });
+    if (!isBotOwner(interaction.user.id)) return interaction.reply({ content: 'Only the bot owner can use this command.', ephemeral: true });
     await interaction.deferReply({ ephemeral: true });
     const tierRoles = interaction.guild.roles.cache.filter(r => GAMEMODES.some(mode => r.name.startsWith(`${mode} `)));
     if (!tierRoles.size) return interaction.editReply('No tier roles were found.');
@@ -408,13 +418,40 @@ async function handleButton(interaction, client, args) {
       const fileName = `${ticketChannel.name}-${ticketChannel.id}.txt`;
       const attachment = new AttachmentBuilder(Buffer.from(content, 'utf8'), { name: fileName });
       const logChannelId = process.env.LOG_CHANNEL_ID;
-      if (logChannelId) {
-        const logChannel = await client.channels.fetch(logChannelId).catch(() => null);
-        if (logChannel?.isTextBased()) await logChannel.send({ content: `Tier ticket transcript: **#${ticketChannel.name}** · closed by <@${interaction.user.id}>`, files: [attachment] });
+      if (!logChannelId) {
+        return interaction.editReply({
+          content: 'Transcript archive is not configured. The ticket was left open; save this transcript and configure LOG_CHANNEL_ID before deleting tickets.',
+          files: [attachment]
+        });
       }
+
+      const logChannel = await client.channels.fetch(logChannelId).catch(() => null);
+      if (!logChannel?.isTextBased() || typeof logChannel.send !== 'function') {
+        return interaction.editReply({
+          content: 'The configured transcript channel is unavailable. The ticket was left open; here is the transcript so it is not lost.',
+          files: [new AttachmentBuilder(Buffer.from(content, 'utf8'), { name: fileName })]
+        });
+      }
+
+      try {
+        await logChannel.send({
+          content: `Tier ticket transcript: **#${ticketChannel.name}** · closed by <@${interaction.user.id}>`,
+          files: [attachment],
+          allowedMentions: { users: [interaction.user.id] }
+        });
+      } catch (archiveError) {
+        logger.error('Failed to archive tier ticket transcript; leaving ticket intact.', {
+          guildId, channelId: ticketChannel.id, error: archiveError
+        });
+        return interaction.editReply({
+          content: 'Transcript upload failed. The ticket was left open; here is the transcript so it is not lost.',
+          files: [new AttachmentBuilder(Buffer.from(content, 'utf8'), { name: fileName })]
+        });
+      }
+
       await addLog(client, guildId, state, 'ticket-transcript-created', interaction.user.id, { ticketChannelId: ticketChannel.id, transcriptFile: fileName });
       await ticketChannel.delete(`Tier ticket closed by ${interaction.user.tag}`);
-      return interaction.editReply({ content: logChannelId ? 'Ticket deleted and transcript sent to the configured log channel.' : 'Ticket deleted. No LOG_CHANNEL_ID is configured, so the transcript could not be archived.' });
+      return interaction.editReply({ content: 'Ticket deleted and transcript successfully archived.' });
     }
     return;
   }
