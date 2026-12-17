@@ -141,6 +141,10 @@ dist
 .breakpoints
 .git.backup.*
 
+# Runtime persistent data (never commit bot data)
+/data/
+*.tmp
+
 # Database backup artifacts
 backups/
 *.dump
