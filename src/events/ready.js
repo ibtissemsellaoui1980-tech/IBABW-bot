@@ -1,4 +1,4 @@
-import { Events } from "discord.js";
+import { ActivityType, Events } from "discord.js";
 import { logger, startupLog } from "../utils/logger.js";
 import config from "../config/application.js";
 import { reconcileReactionRoleMessages } from "../services/reactionRoleService.js";
@@ -13,8 +13,6 @@ export default {
 
   async execute(client) {
     try {
-      client.user.setPresence(config.bot.presence);
-
       startupLog(`Ready! Logged in as ${client.user.tag}`);
       startupLog(`Serving ${client.guilds.cache.size} guild(s)`);
       startupLog(`Loaded ${client.commands.size} commands`);
@@ -49,6 +47,17 @@ export default {
       startupLog(
         `Level role sync: scanned ${levelRoleSummary.scannedGuilds} guilds, pruned ${levelRoleSummary.prunedRewardEntries} stale rewards, re-awarded ${levelRoleSummary.rolesReAwarded} roles, errors ${levelRoleSummary.errors}`
       );
+
+      // Apply streaming after startup services initialize.
+      client.user.setPresence({
+        status: "online",
+        activities: [{
+          name: "Im_Bad_At_BW",
+          type: ActivityType.Streaming,
+          url: "https://youtube.com/@Im_Bad_At_BW",
+        }],
+      });
+      logger.info("Streaming presence applied: Im_Bad_At_BW");
     } catch (error) {
       logger.error("Error in ready event:", error);
     }
