@@ -25,6 +25,10 @@ export default {
             name: "Im_Bad_At_BW",
             type: ActivityType.Streaming,
             url: "https://youtube.com/@Im_Bad_At_BW",
+            buttons: [{
+              label: "Watch",
+              url: "https://youtube.com/@Im_Bad_At_BW",
+            }],
           }],
         });
         startupLog(`Streaming presence submitted: ${JSON.stringify(presence.activities.map(activity => ({
