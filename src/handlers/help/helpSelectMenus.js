@@ -37,6 +37,8 @@ const CATEGORY_ICONS = {
     Birthday: "🎂",
     "Join To Create": "🔌",
     Verification: "✅",
+    Logging: "📝",
+    "Server Stats": "📈",
     Config: "⚙️",
     "Tier Testing": "🧪",
 };
