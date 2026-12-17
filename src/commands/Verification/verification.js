@@ -6,7 +6,6 @@ import { withErrorHandling, createError, ErrorTypes, replyUserError } from '../.
 import { removeVerification, verifyUser } from '../../services/verificationService.js';
 import { logger } from '../../utils/logger.js';
 import { InteractionHelper } from '../../utils/interactionHelper.js';
-import { getWelcomeConfig } from '../../utils/database.js';
 import verificationDashboard from './modules/verification_dashboard.js';
 
 export default {
@@ -160,25 +159,6 @@ async function handleSetup(interaction, guild, client) {
     }
 
     const guildConfig = await getGuildConfig(client, guild.id);
-    const welcomeConfig = await getWelcomeConfig(client, guild.id);
-    const hasAutoVerifyEnabled = Boolean(guildConfig.verification?.autoVerify?.enabled);
-    const hasAutoRoleConfigured = Boolean(guildConfig.autoRole) || (Array.isArray(welcomeConfig.roleIds) && welcomeConfig.roleIds.length > 0);
-
-    if (hasAutoVerifyEnabled || hasAutoRoleConfigured) {
-        throw createError(
-            'Verification setup blocked by conflicting onboarding system',
-            ErrorTypes.CONFIGURATION,
-            'You cannot enable the verification system while **AutoVerify** or **AutoRole** is configured. Disable those first.',
-            {
-                guildId: guild.id,
-                hasAutoVerifyEnabled,
-                hasAutoRoleConfigured,
-                expected: true,
-                suppressErrorLog: true
-            }
-        );
-    }
-
     await InteractionHelper.safeDefer(interaction);
 
     const verifyEmbed = createEmbed({
