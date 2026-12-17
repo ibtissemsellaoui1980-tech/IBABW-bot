@@ -69,30 +69,39 @@ export async function loadCommands(client) {
             const category = path.basename(commandDir);
             
             const commandModule = await import(`file://${filePath}`);
-            const command = commandModule.default || commandModule;
-            
-            if (!command.data || !command.execute) {
-                logger.warn(`Command at ${filePath} is missing required "data" or "execute" property.`);
-                continue;
+
+            if (typeof commandModule.registerTierTestingInteractions === 'function') {
+                await commandModule.registerTierTestingInteractions(client);
             }
-            
-            command.category = category;
-            command.filePath = normalizedPath;
-            
-            const primaryCommandName = command.data.name;
-            
-            if (!uniqueCommandNames.has(primaryCommandName)) {
+
+            const commandList = Array.isArray(commandModule.default)
+                ? commandModule.default
+                : [commandModule.default || commandModule];
+
+            for (const command of commandList) {
+                if (!command?.data || !command?.execute) {
+                    logger.warn(`Command at ${filePath} is missing required "data" or "execute" properties.`);
+                    continue;
+                }
+
+                command.category = category;
+                command.filePath = normalizedPath;
+
+                const primaryCommandName = command.data.name;
+                if (uniqueCommandNames.has(primaryCommandName)) {
+                    logger.warn(`Skipping duplicate command: ${primaryCommandName} from ${normalizedPath}`);
+                    continue;
+                }
+
                 uniqueCommandNames.add(primaryCommandName);
-                
                 client.commands.set(primaryCommandName, command);
-            }
-            
-            const subcommands = getSubcommandInfo(command.data.toJSON());
-            
-            logger.info(`Loaded command: ${primaryCommandName} from ${normalizedPath} (category: ${category})`);
-            
-            if (subcommands.length > 0) {
-                logger.info(`  - Subcommands: ${subcommands.join(', ')}`);
+
+                const subcommands = getSubcommandInfo(command.data.toJSON());
+                logger.info(`Loaded command: ${primaryCommandName} from ${normalizedPath} (category: ${category})`);
+
+                if (subcommands.length > 0) {
+                    logger.info(`  - Subcommands: ${subcommands.join(', ')}`);
+                }
             }
             
         } catch (error) {
