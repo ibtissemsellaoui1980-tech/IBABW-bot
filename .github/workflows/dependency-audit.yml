@@ -50,9 +50,9 @@ jobs:
               ""
             );
           }
-          fs.writeFileSync("audit-summary.md", lines.join("\\n"));
-          fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, lines.join("\\n") + "\\n");
-          console.log(lines.join("\\n"));
+          fs.writeFileSync("audit-summary.md", lines.join("\n"));
+          fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, lines.join("\n") + "\n");
+          console.log(lines.join("\n"));
           NODE
       - name: Commit regenerated lockfile
         run: |
