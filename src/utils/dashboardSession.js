@@ -58,7 +58,10 @@ export async function startDashboardSession({
     await InteractionHelper.safeEditReply(interaction, { embeds, components, flags });
 
     const replyMessage = await interaction.fetchReply().catch(() => null);
-    const replyMessageId = replyMessage?.id;
+    if (!replyMessage) {
+        throw new Error('Could not retrieve the dashboard message to attach its component collectors.');
+    }
+    const replyMessageId = replyMessage.id;
 
     const belongsToDashboard = (componentInteraction) =>
         componentInteraction.user.id === interaction.user.id &&
@@ -67,7 +70,7 @@ export async function startDashboardSession({
     const collectors = [];
 
     if (selectMenuId && onSelect) {
-        const selectCollector = interaction.channel.createMessageComponentCollector({
+        const selectCollector = replyMessage.createMessageComponentCollector({
             componentType: ComponentType.StringSelect,
             filter: (i) => belongsToDashboard(i) && i.customId === selectMenuId,
             time: timeoutMs,
