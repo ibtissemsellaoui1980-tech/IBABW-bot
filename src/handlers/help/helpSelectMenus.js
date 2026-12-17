@@ -135,7 +135,9 @@ async function createCategoryCommandsMenu(category, client) {
         for (const file of commandFiles) {
             const filePath = path.join(categoryPath, file);
             const commandModule = await import(`file://${filePath}`);
-            const command = commandModule.default;
+            const exported = commandModule.default;
+            const commandList = Array.isArray(exported) ? exported : [exported];
+            for (const command of commandList) {
             const commandData = normalizeCommandData(command);
 
             if (commandData) {
@@ -146,6 +148,7 @@ async function createCategoryCommandsMenu(category, client) {
                     continue;
 
                 categoryCommands.push(...buildHelpEntries(command, categoryName));
+            }
             }
         }
     } catch (error) {
@@ -264,7 +267,9 @@ export async function createAllCommandsMenu(page = 1, client) {
             for (const file of commandFiles) {
                 const filePath = path.join(categoryPath, file);
                 const commandModule = await import(`file://${filePath}`);
-                const command = commandModule.default;
+                const exported = commandModule.default;
+                const commandList = Array.isArray(exported) ? exported : [exported];
+                for (const command of commandList) {
                 const commandData = normalizeCommandData(command);
 
                 if (commandData) {
@@ -277,6 +282,7 @@ export async function createAllCommandsMenu(page = 1, client) {
                     const categoryName = formatCategoryName(category);
 
                     allCommands.push(...buildHelpEntries(command, categoryName));
+                }
                 }
             }
         } catch (error) {
