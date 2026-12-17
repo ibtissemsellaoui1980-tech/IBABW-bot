@@ -1,0 +1,46 @@
+name: Dependency security audit
+
+on:
+  push:
+    paths:
+      - "package.json"
+      - "package-lock.json"
+      - ".github/workflows/dependency-audit.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Install locked dependencies
+        run: npm ci
+      - name: Run npm audit
+        shell: bash
+        run: |
+          npm audit --json > audit-report.json || true
+          node --input-type=commonjs -e '
+            const fs = require("fs");
+            const report = JSON.parse(fs.readFileSync("audit-report.json", "utf8"));
+            console.log("Vulnerability counts:", JSON.stringify(report.metadata?.vulnerabilities ?? {}));
+            for (const [name, item] of Object.entries(report.vulnerabilities ?? {})) {
+              console.log(JSON.stringify({
+                name,
+                severity: item.severity,
+                isDirect: item.isDirect,
+                range: item.range,
+                installedVersions: item.nodes,
+                fixAvailable: item.fixAvailable,
+                via: item.via
+              }));
+            }
+          '
