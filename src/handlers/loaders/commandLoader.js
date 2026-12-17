@@ -147,6 +147,9 @@ function collectCommandPayloads(client) {
     );
 
     for (const command of orderedCommands) {
+        const commandPath = command.filePath?.replace(/\\\\/g, '/') || '';
+        if (commandPath.endsWith('/Community/TierTesting.js')) continue;
+
         if (!command.data || typeof command.data.toJSON !== 'function') {
             logger.warn(`Command missing data or toJSON method: ${command}`);
             continue;
@@ -258,38 +261,39 @@ function prepareCommandsForRegistration(commands) {
     return truncated;
 }
 
-async function removeTierTestingGuildDuplicates(client, clientId) {
-    const tierNames = new Set(
-        [...client.commands.values()]
-            .filter(command =>
-                command.filePath?.replace(/\\/g, '/').endsWith('/Community/TierTesting.js')
-            )
-            .map(command => command.data.name)
-    );
+async function registerTierTestingGuildCommands(client, clientId) {
+    const tierCommands = [...client.commands.values()]
+        .filter(command =>
+            command.filePath?.replace(/\\\\/g, '/').endsWith('/Community/TierTesting.js')
+        )
+        .map(command => command.data.toJSON());
 
-    if (tierNames.size === 0) return;
+    if (!tierCommands.length) {
+        logger.warn('No Tier Testing commands were loaded; skipping guild registration.');
+        return;
+    }
 
     let guilds;
     try {
         guilds = await client.guilds.fetch();
     } catch (error) {
-        logger.error('Could not fetch guilds while cleaning up old Tier Testing command duplicates:', error);
+        logger.error('Could not fetch guilds for Tier Testing command registration:', error);
         return;
     }
+
+    const tierNames = new Set(tierCommands.map(command => command.name));
 
     for (const guild of guilds.values()) {
         try {
             const route = `/applications/${clientId}/guilds/${guild.id}/commands`;
             const existing = await client.rest.get(route);
-            const filtered = (Array.isArray(existing) ? existing : [])
+            const retained = (Array.isArray(existing) ? existing : [])
                 .filter(command => !tierNames.has(command.name));
 
-            if (filtered.length !== (Array.isArray(existing) ? existing.length : 0)) {
-                await client.rest.put(route, { body: filtered });
-                logger.info(`Removed old guild-scoped Tier Testing duplicates from guild ${guild.id}.`);
-            }
+            await client.rest.put(route, { body: [...retained, ...tierCommands] });
+            logger.info(`Registered ${tierCommands.length} Tier Testing commands in guild ${guild.id}.`);
         } catch (error) {
-            logger.error(`Failed to clean up Tier Testing command duplicates in guild ${guild.id}:`, error);
+            logger.error(`Failed to register Tier Testing commands in guild ${guild.id}:`, error);
         }
     }
 }
@@ -332,9 +336,9 @@ export async function registerCommands(client, options = {}) {
 
     await registerGlobalCommands(client, clientId, commands, totalSubcommands);
 
-    // Tier Testing used to be registered globally and per-guild for faster
-    // propagation. Remove the old guild-scoped copies so each command appears once.
-    await removeTierTestingGuildDuplicates(client, clientId);
+    // Tier Testing commands are guild-scoped for immediate availability.
+    // They are excluded from the global payload to prevent duplicate commands.
+    await registerTierTestingGuildCommands(client, clientId);
 }
 
 export async function reloadCommand(client, commandName) {
