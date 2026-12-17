@@ -136,11 +136,15 @@ function collectCommandPayloads(client) {
 
     // Keep Tier Testing's commands ahead of the cutoff when the application
     // already has more than Discord's global command registration allowance.
-    const orderedCommands = [...client.commands.values()].sort((a, b) => {
-        const aTier = a.filePath?.replace(/\\/g, '/').endsWith('/Community/TierTesting.js') ? 0 : 1;
-        const bTier = b.filePath?.replace(/\\/g, '/').endsWith('/Community/TierTesting.js') ? 0 : 1;
-        return aTier - bTier;
-    });
+    const commandPriority = command => {
+        const filePath = command.filePath?.replace(/\\/g, '/') || '';
+        if (filePath.endsWith('/Community/TierTesting.js')) return 0;
+        if (filePath.endsWith('/Community/BotProfile.js')) return 1;
+        return 2;
+    };
+    const orderedCommands = [...client.commands.values()].sort(
+        (a, b) => commandPriority(a) - commandPriority(b)
+    );
 
     for (const command of orderedCommands) {
         if (!command.data || typeof command.data.toJSON !== 'function') {
