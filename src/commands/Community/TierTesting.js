@@ -63,7 +63,7 @@ const commands = [
   { data: command('ticketcategory', 'Set the category used for private tier-test tickets.', [channel('category', 'Ticket category')]), execute },
   { data: command('tiertestlimit', 'Set the daily tier-test announcement limit per tester.', [integer('limit', 'Announcements per day', true, 1, 100)]), execute },
   { data: command('tiertest', 'Publish a tier-test announcement with ticket slots.', [str('gamemode', 'Gamemode', true, gamemodeChoices), integer('ticket', 'Maximum number of tickets', true, 1, 100)]), execute },
-  { data: command('givetier', 'Submit a tier result and assign the matching role.', [user('testee', 'Player who was tested'), str('gamemode', 'Gamemode', true, gamemodeChoices), str('tier', 'Tier (for example LT2)'), str('comment', 'Short test comment')]), execute },
+  { data: command('givetier', 'Submit a tier result and assign the matching role.', [user('testee', 'Player who was tested'), str('gamemode', 'Gamemode', true, gamemodeChoices), str('tier', 'Tier (for example LT2)'), str('score', 'Test score (for example 5-3)'), str('comment', 'Short test comment')]), execute },
   { data: command('blacklist', 'Manage who can open tier-test tickets.', [
     str('action', 'Blacklist action', true, ['add','remove','list'].map(value => ({ name: value, value }))),
     user('user', 'User to add or remove', false), str('reason', 'Reason for the blacklist', false),
@@ -330,7 +330,9 @@ async function execute(interaction, _guildConfig, client) {
     const testee = interaction.options.getUser('testee', true);
     const gamemode = interaction.options.getString('gamemode', true);
     const tier = interaction.options.getString('tier', true).trim().toUpperCase();
+    const score = interaction.options.getString('score', true).trim();
     const comment = interaction.options.getString('comment', true).trim();
+    if (!/^\d{1,2}\s*-\s*\d{1,2}$/.test(score)) return interaction.reply({ content: 'Score must use the format **5-3** (two numbers separated by a hyphen).', ephemeral: true });
     if (!comment || comment.length > 800) return interaction.reply({ content: 'Comment must be between 1 and 800 characters.', ephemeral: true });
     await interaction.deferReply({ ephemeral: true });
     const roleName = `${gamemode} ${tier}`;
@@ -344,12 +346,13 @@ async function execute(interaction, _guildConfig, client) {
     const resultEmbed = new EmbedBuilder().setColor(0x5865f2).setTitle('New PvP Test Result')
       .addFields(
         { name: 'Gamemode', value: gamemode, inline: true }, { name: 'Tier', value: tier, inline: true },
+        { name: 'Score', value: score.replace(/\s+/g, ''), inline: true },
         { name: 'Testee', value: `<@${testee.id}>`, inline: true }, { name: 'Tester', value: `<@${interaction.user.id}>`, inline: true },
         { name: 'Comment', value: comment.slice(0, 1024) }
       ).setFooter({ text: `Result ID: ${Date.now().toString(36)}` }).setTimestamp();
     await interaction.channel.send({ embeds: [resultEmbed], allowedMentions: { users: [testee.id, interaction.user.id] } });
     await addLog(client, interaction.guildId, state, 'tier-result', interaction.user.id, {
-      testeeId: testee.id, testeeTag: testee.tag, gamemode, tier, roleId: targetRole.id,
+      testeeId: testee.id, testeeTag: testee.tag, gamemode, tier, score: score.replace(/\s+/g, ''), roleId: targetRole.id,
       roleName: targetRole.name, previousTierRoles: oldRoles.map(r => r.id), comment
     });
     return interaction.editReply({ content: `Assigned **${roleName}** to ${testee} and posted the result.` });
@@ -401,7 +404,7 @@ async function execute(interaction, _guildConfig, client) {
       .setDescription(entries.map(e => {
         const stamp = Math.floor(new Date(e.timestamp).getTime() / 1000);
         const actor = e.actorId ? `<@${e.actorId}>` : 'Unknown actor';
-        if (e.type === 'tier-result') return `**${e.gamemode} ${e.tier}** · <@${e.testeeId}>\nTester: ${actor} · <t:${stamp}:R>\n${e.comment || 'No comment'}\nID: \`${e.id}\``;
+        if (e.type === 'tier-result') return `**${e.gamemode} ${e.tier}** · <@${e.testeeId}>\nScore: **${e.score || 'Not recorded'}**\nTester: ${actor} · <t:${stamp}:R>\n${e.comment || 'No comment'}\nID: \`${e.id}\``;
         const details = [e.gamemode, e.tier, e.reason, e.dailyLimit ? `Limit: ${e.dailyLimit}` : null, e.ticketChannelId ? `Ticket: <#${e.ticketChannelId}>` : null].filter(Boolean).join(' · ');
         return `**${e.type}** · ${actor} · <t:${stamp}:R>${details ? `\n${details}` : ''}\nID: \`${e.id}\``;
       }).join('\n\n').slice(0, 4000))
