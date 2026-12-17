@@ -71,8 +71,8 @@ export const GuildConfigSchema = z
     birthdayChannelId: z.string().nullable().optional(),
     premiumRoleId: z.string().nullable().optional(),
     logIgnore: LogIgnoreSchema.optional(),
-    disabledCommands: z.record(z.boolean()).optional(),
-    disabledCategories: z.record(z.boolean()).optional(),
+    disabledCommands: z.record(z.string(), z.boolean()).optional(),
+    disabledCategories: z.record(z.string(), z.boolean()).optional(),
     logging: LoggingConfigSchema.optional(),
     ticketLogging: TicketLoggingSchema.optional(),
     enableLogging: z.boolean().optional(),
@@ -96,7 +96,7 @@ export const EconomyDataSchema = z
     xp: z.number().int().nonnegative().default(0),
     level: z.number().int().nonnegative().default(1),
     inventory: z.record(z.string(), z.any()).default({}),
-    cooldowns: z.record(z.number().int().nonnegative()).default({})
+    cooldowns: z.record(z.string(), z.number().int().nonnegative()).default({})
   })
   .passthrough();
 
