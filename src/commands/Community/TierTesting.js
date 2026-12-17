@@ -463,10 +463,10 @@ async function handleButton(interaction, client, args) {
       const content = await transcript(ticketChannel);
       const fileName = `${ticketChannel.name}-${ticketChannel.id}.txt`;
       const attachment = new AttachmentBuilder(Buffer.from(content, 'utf8'), { name: fileName });
-      const logChannelId = process.env.LOG_CHANNEL_ID;
+      const logChannelId = state.logsChannelId;
       if (!logChannelId) {
         return interaction.editReply({
-          content: 'Transcript archive is not configured. The ticket was left open; save this transcript and configure LOG_CHANNEL_ID before deleting tickets.',
+          content: 'Transcript archive is not configured. The ticket was left open; run /tiertestinglogschannel and select a channel before deleting tickets.',
           files: [attachment]
         });
       }
