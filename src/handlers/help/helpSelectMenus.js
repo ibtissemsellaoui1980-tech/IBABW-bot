@@ -38,6 +38,7 @@ const CATEGORY_ICONS = {
     "Join To Create": "🔌",
     Verification: "✅",
     Config: "⚙️",
+    "Tier Testing": "🧪",
 };
 
 function formatCategoryName(rawCategory) {
@@ -127,9 +128,13 @@ async function createCategoryCommandsMenu(category, client) {
     const categoryCommands = [];
 
     try {
-        const categoryPath = path.join(__dirname, "../../commands", category);
+        const isTierTestingCategory = category === "TierTesting";
+        const categoryPath = isTierTestingCategory
+            ? path.join(__dirname, "../../commands/Community")
+            : path.join(__dirname, "../../commands", category);
         const commandFiles = (await fs.readdir(categoryPath))
             .filter((file) => file.endsWith(".js"))
+            .filter((file) => isTierTestingCategory ? file === "TierTesting.js" : !(category === "Community" && file === "TierTesting.js"))
             .sort();
 
         for (const file of commandFiles) {
@@ -255,11 +260,7 @@ export async function createAllCommandsMenu(page = 1, client) {
 
     for (const category of categoryDirs) {
         try {
-            const categoryPath = path.join(
-                __dirname,
-                "../../commands",
-                category,
-            );
+            const categoryPath = path.join(__dirname, "../../commands", category);
             const commandFiles = (await fs.readdir(categoryPath))
                 .filter((file) => file.endsWith(".js"))
                 .sort();
@@ -279,7 +280,7 @@ export async function createAllCommandsMenu(page = 1, client) {
                     )
                         continue;
 
-                    const categoryName = formatCategoryName(category);
+                    const categoryName = file === "TierTesting.js" ? "Tier Testing" : formatCategoryName(category);
 
                     allCommands.push(...buildHelpEntries(command, categoryName));
                 }
