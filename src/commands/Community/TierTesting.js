@@ -12,8 +12,33 @@ const GAMEMODES = ['Sword', 'Enchanted Sword', 'Pot', 'Soup', 'Hole', 'UHC', 'Be
 const KEY = guildId => `guild:${guildId}:ibabw:tier-testing`;
 const writeQueues = new Map();
 
-const command = (name, description, options = []) => new SlashCommandBuilder()
-  .setName(name).setDescription(description).addOptions(...options);
+const command = (name, description, options = []) => {
+  const builder = new SlashCommandBuilder().setName(name).setDescription(description);
+
+  for (const option of options) {
+    const addOption = option.type === 3 ? builder.addStringOption.bind(builder)
+      : option.type === 4 ? builder.addIntegerOption.bind(builder)
+      : option.type === 6 ? builder.addUserOption.bind(builder)
+      : option.type === 8 ? builder.addRoleOption.bind(builder)
+      : option.type === 7 ? builder.addChannelOption.bind(builder)
+      : null;
+
+    if (!addOption) throw new Error(`Unsupported Tier Testing option type: ${option.type}`);
+
+    addOption(input => {
+      input.setName(option.name).setDescription(option.description).setRequired(option.required ?? true);
+
+      if (option.choices) input.addChoices(...option.choices);
+      if (option.min_value !== undefined) input.setMinValue(option.min_value);
+      if (option.max_value !== undefined) input.setMaxValue(option.max_value);
+      if (option.channel_types) input.addChannelTypes(...option.channel_types);
+
+      return input;
+    });
+  }
+
+  return builder;
+};
 const str = (name, description, required = true, choices) => ({
   type: 3, name, description, required, ...(choices ? { choices } : {})
 });
