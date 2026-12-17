@@ -18,7 +18,7 @@ export function normalizeReactionEmoji(value) {
   const input = String(value || '').trim();
   if (!input) return null;
   const parsed = parseEmoji(input);
-  if (parsed?.id) return parsed.id;
+  if (parsed?.id && parsed?.name) return `${parsed.name}:${parsed.id}`;
   if (parsed?.name && input.startsWith('<')) return null;
   return input;
 }
