@@ -4,6 +4,8 @@ on:
   push:
     paths:
       - "package.json"
+      - "package-lock.json"
+      - "src/utils/schemas.js"
       - ".github/workflows/dependency-audit.yml"
   workflow_dispatch:
 
