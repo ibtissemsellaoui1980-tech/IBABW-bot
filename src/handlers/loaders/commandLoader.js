@@ -68,7 +68,7 @@ export async function loadCommands(client) {
             const commandDir = path.dirname(filePath);
             const category = path.basename(commandDir);
             
-            const commandModule = await import(`file://${filePath}`);
+            const commandModule = await import(pathToFileURL(filePath).href);
 
             if (typeof commandModule.registerTierTestingInteractions === 'function') {
                 await commandModule.registerTierTestingInteractions(client);
@@ -285,25 +285,59 @@ export async function registerCommands(client, options = {}) {
 }
 
 export async function reloadCommand(client, commandName) {
-    const command = client.commands.get(commandName);
-    
-    if (!command) {
-        return { success: false, message: `Command "${commandName}" not found` };
+    const currentCommand = client.commands.get(commandName);
+
+    if (!currentCommand?.filePath) {
+        return { success: false, message: `Command "${commandName}" not found or has no source file` };
     }
-    
+
     try {
-        const commandPath = path.resolve(command.filePath);
+        const commandPath = path.resolve(currentCommand.filePath);
+        const normalizedPath = commandPath.replace(/\\/g, '/');
         const moduleUrl = pathToFileURL(commandPath);
         moduleUrl.searchParams.set('t', Date.now().toString());
 
-        const newCommand = (await import(moduleUrl.href)).default;
-        
-        client.commands.set(commandName, newCommand);
-        
-        logger.info(`Reloaded command: ${commandName}`);
-        return { success: true, message: `Successfully reloaded command "${commandName}"` };
+        const commandModule = await import(moduleUrl.href);
+        if (typeof commandModule.registerTierTestingInteractions === 'function') {
+            await commandModule.registerTierTestingInteractions(client);
+        }
+
+        const exported = commandModule.default || commandModule;
+        const replacementCommands = Array.isArray(exported) ? exported : [exported];
+        if (!replacementCommands.length || replacementCommands.some(command =>
+            !command?.data || typeof command.execute !== 'function'
+        )) {
+            throw new Error('Reloaded module must export one command or an array of valid commands.');
+        }
+
+        const occupiedNames = new Set(
+            [...client.commands.entries()]
+                .filter(([, command]) => command.filePath !== normalizedPath)
+                .map(([name]) => name)
+        );
+        const duplicate = replacementCommands.find(command => occupiedNames.has(command.data.name));
+        if (duplicate) {
+            throw new Error(`Command "${duplicate.data.name}" is already registered by another file.`);
+        }
+
+        for (const [name, command] of client.commands.entries()) {
+            if (command.filePath === normalizedPath) client.commands.delete(name);
+        }
+
+        const category = path.basename(path.dirname(commandPath));
+        for (const command of replacementCommands) {
+            command.category = category;
+            command.filePath = normalizedPath;
+            client.commands.set(command.data.name, command);
+        }
+
+        logger.info(`Reloaded ${replacementCommands.length} command(s) from ${normalizedPath}`);
+        return {
+            success: true,
+            message: `Successfully reloaded ${replacementCommands.length} command(s) from ${path.basename(commandPath)}`
+        };
     } catch (error) {
-        logger.error(`Error reloading command "${commandName}":`, error);
+        logger.error(`Error reloading command module for "${commandName}":`, error);
         return { success: false, message: `Error reloading command: ${error.message}` };
     }
 }
