@@ -254,6 +254,57 @@ function prepareCommandsForRegistration(commands) {
     return truncated;
 }
 
+async function registerTierTestingGuildCommands(client, clientId) {
+    const tierCommands = [...client.commands.values()]
+        .filter(command =>
+            command.filePath?.replace(/\\/g, '/').endsWith('/Community/TierTesting.js')
+        )
+        .map(command => command.data.toJSON());
+
+    if (tierCommands.length === 0) {
+        logger.warn('No Tier Testing commands were found for guild registration.');
+        return;
+    }
+
+    let guilds;
+    try {
+        guilds = await client.guilds.fetch();
+    } catch (error) {
+        logger.error('Could not fetch bot guilds for Tier Testing command registration:', error);
+        return;
+    }
+
+    const tierNames = new Set(tierCommands.map(command => command.name));
+    let syncedGuilds = 0;
+
+    for (const guild of guilds.values()) {
+        try {
+            const route = `/applications/${clientId}/guilds/${guild.id}/commands`;
+            const existing = await client.rest.get(route);
+            const preserved = (Array.isArray(existing) ? existing : [])
+                .filter(command => !tierNames.has(command.name));
+            const merged = [...tierCommands, ...preserved];
+
+            const payload = merged.length > MAX_COMMANDS
+                ? [...tierCommands, ...preserved.slice(0, MAX_COMMANDS - tierCommands.length)]
+                : merged;
+
+            if (merged.length > MAX_COMMANDS) {
+                logger.warn(`Guild ${guild.id} exceeds the command limit; Tier Testing commands were kept and ${payload.length - tierCommands.length} existing commands were retained.`);
+            }
+
+            await client.rest.put(route, { body: payload });
+            syncedGuilds++;
+        } catch (error) {
+            logger.error(`Failed to register Tier Testing commands in guild ${guild.id}:`, error);
+        }
+    }
+
+    logger.info(
+        `Registered ${tierCommands.length} Tier Testing commands in ${syncedGuilds}/${guilds.size} guild(s) for immediate availability.`
+    );
+}
+
 async function registerGlobalCommands(client, clientId, commands, totalSubcommands) {
     if (!clientId) {
         throw new Error('CLIENT_ID is required for slash command registration');
@@ -287,6 +338,7 @@ export async function registerCommands(client, options = {}) {
     try {
         const { commands, totalSubcommands } = collectCommandPayloads(client);
         await registerGlobalCommands(client, clientId, commands, totalSubcommands);
+        await registerTierTestingGuildCommands(client, clientId);
     } catch (error) {
         logger.error('Error registering commands:', error);
         throw error;
