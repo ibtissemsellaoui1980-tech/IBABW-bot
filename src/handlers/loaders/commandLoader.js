@@ -250,26 +250,29 @@ function prepareCommandsForRegistration(commands) {
         logger.warn(`Command count (${commands.length}) is near Discord's ${MAX_COMMANDS} global command limit`);
     }
 
-    if (commands.length <= MAX_COMMANDS) {
-        return commands;
+    const registered = commands.slice(0, MAX_COMMANDS);
+    const overflow = commands.slice(MAX_COMMANDS);
+
+    if (overflow.length > 0) {
+        logger.warn(
+            `Command count (${commands.length}) exceeds Discord's global command limit (${MAX_COMMANDS}). ` +
+            `Registering ${overflow.length} overflow command(s) as guild commands instead: ${overflow.map(command => `/${command.name}`).join(', ')}`
+        );
     }
 
-    const omitted = commands.slice(MAX_COMMANDS).map(command => `/${command.name}`);
-    logger.warn(`Command count (${commands.length}) exceeds Discord's global command limit (${MAX_COMMANDS}). Omitting ${omitted.length} command(s): ${omitted.join(', ')}`);
-    const truncated = commands.slice(0, MAX_COMMANDS);
-    logger.info(`Registering ${truncated.length} commands; priority commands are kept first.`);
-    return truncated;
+    return { registered, overflow };
 }
 
-async function registerTierTestingGuildCommands(client, clientId) {
+async function registerTierTestingGuildCommands(client, clientId, overflowCommands = []) {
     const tierCommands = [...client.commands.values()]
         .filter(command =>
             command.filePath?.replace(/\\\\/g, '/').endsWith('/Community/TierTesting.js')
         )
         .map(command => command.data.toJSON());
+    const guildOnlyCommands = [...tierCommands, ...overflowCommands];
 
-    if (!tierCommands.length) {
-        logger.warn('No Tier Testing commands were loaded; skipping guild registration.');
+    if (!guildOnlyCommands.length) {
+        logger.info('No guild-scoped commands need registration.');
         return;
     }
 
@@ -281,17 +284,17 @@ async function registerTierTestingGuildCommands(client, clientId) {
         return;
     }
 
-    const tierNames = new Set(tierCommands.map(command => command.name));
+    const guildOnlyNames = new Set(guildOnlyCommands.map(command => command.name));
 
     for (const guild of guilds.values()) {
         try {
             const route = `/applications/${clientId}/guilds/${guild.id}/commands`;
             const existing = await client.rest.get(route);
             const retained = (Array.isArray(existing) ? existing : [])
-                .filter(command => !tierNames.has(command.name));
+                .filter(command => !guildOnlyNames.has(command.name));
 
-            await client.rest.put(route, { body: [...retained, ...tierCommands] });
-            logger.info(`Registered ${tierCommands.length} Tier Testing commands in guild ${guild.id}.`);
+            await client.rest.put(route, { body: [...retained, ...guildOnlyCommands] });
+            logger.info(`Registered ${tierCommands.length} Tier Testing command(s) and ${overflowCommands.length} overflow command(s) in guild ${guild.id}.`);
         } catch (error) {
             logger.error(`Failed to register Tier Testing commands in guild ${guild.id}:`, error);
         }
@@ -307,12 +310,12 @@ async function registerGlobalCommands(client, clientId, commands, totalSubcomman
         throw new Error('Discord REST client is not available for slash command registration');
     }
 
-    logger.info(`Preparing to register ${totalSubcommands + commands.length} commands globally`);
+    logger.info(`Preparing to register ${commands.length} top-level commands globally (${totalSubcommands} subcommands)`);
     logger.info('Validating commands before registration...');
     validateCommands(commands);
     logger.info('Command validation passed');
 
-    const commandsToRegister = prepareCommandsForRegistration(commands);
+    const { registered: commandsToRegister, overflow } = prepareCommandsForRegistration(commands);
 
     if (botConfig.commands?.deleteCommands) {
         logger.info('Clearing existing global commands before registration...');
@@ -334,11 +337,12 @@ export async function registerCommands(client, options = {}) {
 
     logger.info(`Command registration diagnostics: ${client.commands.size} loaded commands; ${tierCommandCount} Tier Testing commands; application ID ${clientId || 'MISSING'}.`);
 
-    await registerGlobalCommands(client, clientId, commands, totalSubcommands);
+    const overflowCommands = await registerGlobalCommands(client, clientId, commands, totalSubcommands);
 
-    // Tier Testing commands are guild-scoped for immediate availability.
-    // They are excluded from the global payload to prevent duplicate commands.
-    await registerTierTestingGuildCommands(client, clientId);
+    // Tier Testing commands are guild-scoped for immediate availability. Any
+    // commands beyond Discord's global limit are also registered per guild so
+    // they remain available instead of silently disappearing.
+    await registerTierTestingGuildCommands(client, clientId, overflowCommands);
 }
 
 export async function reloadCommand(client, commandName) {
