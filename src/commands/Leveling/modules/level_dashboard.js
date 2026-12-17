@@ -543,7 +543,7 @@ async function handleMessage(selectInteraction, rootInteraction, cfg, guildId, c
             new ActionRowBuilder().addComponents(
                 new TextInputBuilder()
                     .setCustomId('message_input')
-                    .setLabel('Message placeholders: {user}, {level}, {levelrole}')
+                    .setLabel('Message: {user}, {level}, {levelrole}')
                     .setStyle(TextInputStyle.Paragraph)
                     .setValue(cfg.levelUpMessage || '{user} has leveled up to level {level}!')
                     .setMaxLength(500)
