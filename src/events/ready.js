@@ -17,6 +17,25 @@ export default {
       startupLog(`Serving ${client.guilds.cache.size} guild(s)`);
       startupLog(`Loaded ${client.commands.size} commands`);
 
+      // Set presence immediately: later startup tasks must not prevent it.
+      try {
+        const presence = client.user.setPresence({
+          status: "online",
+          activities: [{
+            name: "Im_Bad_At_BW",
+            type: ActivityType.Streaming,
+            url: "https://youtube.com/@Im_Bad_At_BW",
+          }],
+        });
+        startupLog(`Streaming presence submitted: ${JSON.stringify(presence.activities.map(activity => ({
+          name: activity.name,
+          type: activity.type,
+          url: activity.url ?? null,
+        })))}`);
+      } catch (presenceError) {
+        logger.error("Failed to set streaming presence:", presenceError);
+      }
+
       await applyBotNameStyleToAllGuilds(client);
 
       if (client.config?.features?.music) {
@@ -48,16 +67,6 @@ export default {
         `Level role sync: scanned ${levelRoleSummary.scannedGuilds} guilds, pruned ${levelRoleSummary.prunedRewardEntries} stale rewards, re-awarded ${levelRoleSummary.rolesReAwarded} roles, errors ${levelRoleSummary.errors}`
       );
 
-      // Apply streaming after startup services initialize.
-      client.user.setPresence({
-        status: "online",
-        activities: [{
-          name: "Im_Bad_At_BW",
-          type: ActivityType.Streaming,
-          url: "https://youtube.com/@Im_Bad_At_BW",
-        }],
-      });
-      logger.info("Streaming presence applied: Im_Bad_At_BW");
     } catch (error) {
       logger.error("Error in ready event:", error);
     }
