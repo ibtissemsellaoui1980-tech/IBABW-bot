@@ -73,6 +73,7 @@ export async function createInitialHelpMenu(client) {
                 value: category,
             };
         }),
+        { label: "🧪 Tier Testing", description: "View commands in the Tier Testing category", value: "TierTesting" },
     ];
 
     const botName = client?.user?.username || "Bot";
