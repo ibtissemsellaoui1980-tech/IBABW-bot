@@ -173,7 +173,8 @@ class TitanBot extends Client {
 
     app.get('/ready', (req, res) => {
       const dbStatus = this.db?.getStatus?.() || { isDegraded: true, connectionType: 'none' };
-      const isReady = this.isReady() && !dbStatus.isDegraded;
+      const hasPersistentStorage = ['postgresql', 'file'].includes(dbStatus.connectionType);
+      const isReady = this.isReady() && hasPersistentStorage;
 
       const metrics = {
         guildCount: this.guilds?.cache?.size ?? 0,
@@ -197,7 +198,7 @@ class TitanBot extends Client {
 
       res.status(503).json({
         ready: false,
-        reason: !this.isReady() ? 'Bot not Ready' : 'Database degraded',
+        reason: !this.isReady() ? 'Bot not Ready' : 'Persistent storage unavailable',
         metrics,
       });
     });
