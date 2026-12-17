@@ -27,7 +27,7 @@ export async function readGuildConfig(client, guildId, context = {}) {
             return normalizeGuildConfig({}, GUILD_CONFIG_DEFAULTS);
         }
 
-        // The in-memory fallback is still readable during degraded operation.
+        // The file-backed fallback is still readable during degraded operation.
         // Returning defaults here discarded every config immediately after it was saved.
         const rawConfig = await client.db.get(getGuildConfigKey(guildId), null);
 
