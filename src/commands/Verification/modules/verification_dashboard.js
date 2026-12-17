@@ -404,7 +404,7 @@ async function handleChannel(selectInteraction, rootInteraction, cfg, guildId, c
         .addChannelTypes(ChannelType.GuildText)
         .setMaxValues(1);
 
-    await selectInteraction.followUp({
+    const promptMessage = await selectInteraction.followUp({
         embeds: [
             new EmbedBuilder()
                 .setTitle('Change Verification Channel')
@@ -415,9 +415,10 @@ async function handleChannel(selectInteraction, rootInteraction, cfg, guildId, c
         ],
         components: [new ActionRowBuilder().addComponents(channelSelect)],
         flags: MessageFlags.Ephemeral,
+        fetchReply: true,
     });
 
-    const chanCollector = rootInteraction.channel.createMessageComponentCollector({
+    const chanCollector = promptMessage.createMessageComponentCollector({
         componentType: ComponentType.ChannelSelect,
         filter: i =>
             i.user.id === selectInteraction.user.id && i.customId === 'verif_cfg_channel',
@@ -502,7 +503,7 @@ async function handleRole(selectInteraction, rootInteraction, cfg, guildId, clie
         .setPlaceholder('Select a role...')
         .setMaxValues(1);
 
-    await selectInteraction.followUp({
+    const promptMessage = await selectInteraction.followUp({
         embeds: [
             new EmbedBuilder()
                 .setTitle('Change Verified Role')
@@ -513,9 +514,10 @@ async function handleRole(selectInteraction, rootInteraction, cfg, guildId, clie
         ],
         components: [new ActionRowBuilder().addComponents(roleSelect)],
         flags: MessageFlags.Ephemeral,
+        fetchReply: true,
     });
 
-    const roleCollector = rootInteraction.channel.createMessageComponentCollector({
+    const roleCollector = promptMessage.createMessageComponentCollector({
         componentType: ComponentType.RoleSelect,
         filter: i =>
             i.user.id === selectInteraction.user.id && i.customId === 'verif_cfg_role',
