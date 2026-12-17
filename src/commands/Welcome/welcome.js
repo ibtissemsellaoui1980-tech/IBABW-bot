@@ -63,9 +63,57 @@ export default {
             const config = await getWelcomeConfig(client, guild.id);
             const channel = config?.channelId ? guild.channels.cache.get(config.channelId) : null;
             if (!config?.enabled || !channel?.isTextBased?.()) return await replyUserError(interaction, { type: ErrorTypes.UNKNOWN, message: 'Welcome is not configured or its channel is unavailable. Run /welcome setup first.' });
-            const message = formatWelcomeMessage(config.welcomeMessage || 'Welcome {user} to {server}!', { user: interaction.user, guild });
-            const content = '🧪 **Welcome test**\n' + (config.welcomePing ? interaction.user.toString() + ' ' : '') + message;
-            await channel.send({ content, allowedMentions: config.welcomePing ? { users: [interaction.user.id] } : { parse: [] } });
+
+            const formatData = { user: interaction.user, guild, member: interaction.member };
+            const welcomeMessage = formatWelcomeMessage(
+                config.welcomeMessage || config.welcomeEmbed?.description || 'Welcome {user} to {server}!',
+                formatData
+            );
+            const pingContent = config.welcomePing && !welcomeMessage.includes(interaction.user.toString())
+                ? interaction.user.toString()
+                : null;
+            const embedTitle = formatWelcomeMessage(config.welcomeEmbed?.title || '🎉 Welcome!', formatData);
+            const embedFooter = config.welcomeEmbed?.footer
+                ? formatWelcomeMessage(config.welcomeEmbed.footer, formatData)
+                : `Welcome to ${guild.name}!`;
+            const me = guild.members.me;
+            const permissions = me ? channel.permissionsFor(me) : null;
+
+            if (!permissions?.has([PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages])) {
+                return await replyUserError(interaction, { type: ErrorTypes.PERMISSION, message: 'I need permission to view and send messages in the configured welcome channel.' });
+            }
+
+            if (!permissions.has(PermissionFlagsBits.EmbedLinks)) {
+                await channel.send({
+                    content: [pingContent, welcomeMessage].filter(Boolean).join(' '),
+                    allowedMentions: config.welcomePing ? { users: [interaction.user.id] } : { parse: [] }
+                });
+            } else {
+                const embed = new EmbedBuilder()
+                    .setColor(config.welcomeEmbed?.color || getColor('success'))
+                    .setTitle(embedTitle)
+                    .setDescription(welcomeMessage)
+                    .setThumbnail(interaction.user.displayAvatarURL())
+                    .addFields(
+                        { name: 'User', value: `${interaction.user.tag} (${interaction.user.id})`, inline: true },
+                        { name: 'Member Count', value: guild.memberCount.toString(), inline: true }
+                    )
+                    .setTimestamp()
+                    .setFooter({ text: embedFooter });
+
+                if (config.welcomeImage) {
+                    embed.setImage(config.welcomeImage);
+                } else if (config.welcomeEmbed?.image?.url) {
+                    embed.setImage(config.welcomeEmbed.image.url);
+                }
+
+                await channel.send({
+                    content: pingContent,
+                    embeds: [embed],
+                    allowedMentions: config.welcomePing ? { users: [interaction.user.id] } : { parse: [] }
+                });
+            }
+
             return await InteractionHelper.safeEditReply(interaction, { content: 'Welcome test sent to ' + channel + '.' });
         }
 
