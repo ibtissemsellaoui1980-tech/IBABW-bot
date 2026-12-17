@@ -58,9 +58,57 @@ export default {
             const config = await getWelcomeConfig(client, guild.id);
             const channel = config?.goodbyeChannelId ? guild.channels.cache.get(config.goodbyeChannelId) : null;
             if (!config?.goodbyeEnabled || !channel?.isTextBased?.()) return await replyUserError(interaction, { type: ErrorTypes.UNKNOWN, message: 'Goodbye is not configured or its channel is unavailable. Run /goodbye setup first.' });
-            const message = formatWelcomeMessage(config.leaveMessage || config.leaveEmbed?.description || '{user} has left the server.', { user: interaction.user, guild });
-            const content = '🧪 **Goodbye test**\n' + (config.goodbyePing ? interaction.user.toString() + ' ' : '') + message;
-            await channel.send({ content, allowedMentions: config.goodbyePing ? { users: [interaction.user.id] } : { parse: [] } });
+
+            const formatData = { user: interaction.user, guild, member: interaction.member };
+            const goodbyeMessage = formatWelcomeMessage(
+                config.leaveMessage || config.leaveEmbed?.description || '{user} has left the server.',
+                formatData
+            );
+            const pingContent = config.goodbyePing && !goodbyeMessage.includes(interaction.user.toString())
+                ? interaction.user.toString()
+                : null;
+            const embedTitle = formatWelcomeMessage(config.leaveEmbed?.title || '👋 Goodbye', formatData);
+            const embedFooter = config.leaveEmbed?.footer
+                ? formatWelcomeMessage(config.leaveEmbed.footer, formatData)
+                : `Goodbye from ${guild.name}!`;
+            const me = guild.members.me;
+            const permissions = me ? channel.permissionsFor(me) : null;
+
+            if (!permissions?.has([PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages])) {
+                return await replyUserError(interaction, { type: ErrorTypes.PERMISSION, message: 'I need permission to view and send messages in the configured goodbye channel.' });
+            }
+
+            if (!permissions.has(PermissionFlagsBits.EmbedLinks)) {
+                await channel.send({
+                    content: [pingContent, goodbyeMessage].filter(Boolean).join(' '),
+                    allowedMentions: config.goodbyePing ? { users: [interaction.user.id] } : { parse: [] }
+                });
+            } else {
+                const embed = new EmbedBuilder()
+                    .setTitle(embedTitle)
+                    .setDescription(goodbyeMessage)
+                    .setColor(config.leaveEmbed?.color || getColor('error'))
+                    .setThumbnail(interaction.user.displayAvatarURL())
+                    .addFields(
+                        { name: 'User', value: `${interaction.user.tag} (${interaction.user.id})`, inline: true },
+                        { name: 'Member Count', value: guild.memberCount.toString(), inline: true }
+                    )
+                    .setTimestamp()
+                    .setFooter({ text: embedFooter });
+
+                if (typeof config.leaveEmbed?.image === 'string') {
+                    embed.setImage(config.leaveEmbed.image);
+                } else if (config.leaveEmbed?.image?.url) {
+                    embed.setImage(config.leaveEmbed.image.url);
+                }
+
+                await channel.send({
+                    content: pingContent,
+                    embeds: [embed],
+                    allowedMentions: config.goodbyePing ? { users: [interaction.user.id] } : { parse: [] }
+                });
+            }
+
             return await InteractionHelper.safeEditReply(interaction, { content: 'Goodbye test sent to ' + channel + '.' });
         }
 
