@@ -168,7 +168,9 @@ function testEmbed(test) {
     .addFields(
       { name: 'Status', value: closed ? 'Closed' : 'Open', inline: true },
       { name: 'Ticket slots', value: `${Math.min(test.count, test.max)} / ${test.max}`, inline: true },
-      { name: 'Tester', value: `<@${test.hostId}>`, inline: true }
+      { name: 'Tester', value: `<@${test.hostId}>`, inline: true },
+      { name: 'Time', value: `<t:${Math.floor(new Date(test.createdAt).getTime() / 1000)}:f>`, inline: true },
+      ...(test.testerTier ? [{ name: 'Tester Tier', value: test.testerTier, inline: true }] : [])
     ).setFooter({ text: `Test ID: ${test.id}` }).setTimestamp(new Date(test.createdAt));
 }
 function testRows(test) {
@@ -311,9 +313,15 @@ async function execute(interaction, _guildConfig, client) {
     state.dailyUsage[today] ||= {};
     const used = state.dailyUsage[today][interaction.user.id] || 0;
     if (used >= state.dailyLimit) return interaction.reply({ content: `You have reached today's limit of ${state.dailyLimit} announcements.`, ephemeral: true });
+    const testerMember = await interaction.guild.members.fetch(interaction.user.id);
+    const testerTierRole = testerMember.roles.cache
+      .filter(role => tierChoices.includes(role.name.trim().toUpperCase()))
+      .sort((a, b) => b.position - a.position)
+      .first();
     const test = {
       id: `${Date.now()}-${interaction.id}`, guildId: interaction.guildId, hostId: interaction.user.id,
       gamemode, max, count: 0, closed: false, createdAt: new Date().toISOString(),
+      testerTier: testerTierRole?.name.trim().toUpperCase() || null,
       announcementChannelId: interaction.channelId, announcementMessageId: null, ticketChannels: []
     };
     const message = await interaction.reply({ content: `<@&${state.pingRoleId}>`, embeds: [testEmbed(test)], components: testRows(test), allowedMentions: { roles: [state.pingRoleId] }, fetchReply: true });
