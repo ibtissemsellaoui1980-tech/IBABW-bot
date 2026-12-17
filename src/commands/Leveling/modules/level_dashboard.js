@@ -543,7 +543,7 @@ async function handleMessage(selectInteraction, rootInteraction, cfg, guildId, c
             new ActionRowBuilder().addComponents(
                 new TextInputBuilder()
                     .setCustomId('message_input')
-                    .setLabel('Message ({user} and {level} are available)')
+                    .setLabel('Message placeholders: {user}, {level}, {levelrole}')
                     .setStyle(TextInputStyle.Paragraph)
                     .setValue(cfg.levelUpMessage || '{user} has leveled up to level {level}!')
                     .setMaxLength(500)
@@ -576,7 +576,10 @@ async function handleMessage(selectInteraction, rootInteraction, cfg, guildId, c
     cfg.levelUpMessage = newMessage;
     await saveLevelingConfig(client, guildId, cfg);
 
-    const preview = newMessage.replace('{user}', '@User').replace('{level}', '5');
+    const preview = newMessage
+        .replace(/{user}/g, '@User')
+        .replace(/{level}/g, '5')
+        .replace(/{levelrole}/g, 'Level 5 Role');
 
     await submitted.reply({
         embeds: [
