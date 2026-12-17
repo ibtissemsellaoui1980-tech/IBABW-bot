@@ -64,9 +64,9 @@ class TitanBot extends Client {
         logger.warn('╔═══════════════════════════════════════════════════════╗');
         logger.warn('║ ⚠️  DATABASE RUNNING IN DEGRADED MODE                 ║');
         logger.warn('║                                                       ║');
-        logger.warn('║ Connection: In-Memory Storage (PostgreSQL unavailable)║');
-        logger.warn('║ Data Persistence: DISABLED - data lost on restart    ║');
-        logger.warn('║ Action Required: Fix PostgreSQL and restart bot      ║');
+        logger.warn('║ Connection: Persistent File Storage (PostgreSQL down) ║');
+        logger.warn('║ Data Persistence: Local disk; mount persistent disk  ║');
+        logger.warn('║ Action: Configure PostgreSQL for multi-instance use ║');
         logger.warn('╚═══════════════════════════════════════════════════════╝');
         logger.warn('');
       } else {
