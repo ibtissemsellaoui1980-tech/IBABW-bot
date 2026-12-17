@@ -10,11 +10,16 @@ export default {
       const client = thread.client;
       const settings = await getAutoReactionConfig(client, thread.guild.id);
       const configured = settings.forums?.[thread.parentId];
-      if (!configured?.emoji) return;
+      const emojis = configured?.emojis || (configured?.emoji ? [configured.emoji] : []);
+      if (!emojis.length) return;
       const starterMessage = await thread.fetchStarterMessage().catch(() => null);
-      if (starterMessage) await applyConfiguredReaction(starterMessage, configured.emoji);
+      if (starterMessage) {
+        for (const emoji of emojis) {
+          await applyConfiguredReaction(starterMessage, emoji);
+        }
+      }
     } catch (error) {
-      logger.error('Error applying automatic forum reaction:', error);
+      logger.error('Error applying automatic forum reactions:', error);
     }
   },
 };
