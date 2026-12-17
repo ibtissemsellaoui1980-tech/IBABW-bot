@@ -28,19 +28,37 @@ jobs:
         shell: bash
         run: |
           npm audit --json > audit-report.json || true
-          node --input-type=commonjs -e '
-            const fs = require("fs");
-            const report = JSON.parse(fs.readFileSync("audit-report.json", "utf8"));
-            console.log("Vulnerability counts:", JSON.stringify(report.metadata?.vulnerabilities ?? {}));
-            for (const [name, item] of Object.entries(report.vulnerabilities ?? {})) {
-              console.log(JSON.stringify({
-                name,
-                severity: item.severity,
-                isDirect: item.isDirect,
-                range: item.range,
-                installedVersions: item.nodes,
-                fixAvailable: item.fixAvailable,
-                via: item.via
-              }));
-            }
-          '
+          node --input-type=commonjs <<'NODE'
+          const fs = require("fs");
+          const report = JSON.parse(fs.readFileSync("audit-report.json", "utf8"));
+          const counts = report.metadata?.vulnerabilities ?? {};
+          const lines = [
+            "# Dependency audit",
+            "",
+            `Vulnerability counts: ${JSON.stringify(counts)}`,
+            ""
+          ];
+          for (const [name, item] of Object.entries(report.vulnerabilities ?? {})) {
+            lines.push(
+              `## ${name} — ${item.severity}`,
+              `- Direct dependency: ${item.isDirect}`,
+              `- Affected range: ${item.range}`,
+              `- Installed paths: ${(item.nodes ?? []).join(", ") || "not listed"}`,
+              `- Fix available: ${JSON.stringify(item.fixAvailable)}`,
+              `- Advisory: ${(item.via ?? []).map(v => typeof v === "string" ? v : v.title).join("; ") || "not listed"}`,
+              ""
+            );
+          }
+          fs.writeFileSync("audit-summary.md", lines.join("\n"));
+          fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, lines.join("\n") + "\n");
+          console.log(lines.join("\n"));
+          NODE
+      - name: Upload full audit report
+        uses: actions/upload-artifact@v4
+        with:
+          name: npm-audit-report
+          path: |
+            audit-report.json
+            audit-summary.md
+          if-no-files-found: error
+          retention-days: 7
