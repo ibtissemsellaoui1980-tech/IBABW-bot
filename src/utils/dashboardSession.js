@@ -81,7 +81,7 @@ export async function startDashboardSession({
     }
 
     if (buttonMatcher && onButton) {
-        const buttonCollector = interaction.channel.createMessageComponentCollector({
+        const buttonCollector = replyMessage.createMessageComponentCollector({
             componentType: ComponentType.Button,
             filter: (i) => belongsToDashboard(i) && matchesCustomId(i.customId, buttonMatcher),
             time: timeoutMs,
