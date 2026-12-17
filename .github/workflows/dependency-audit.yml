@@ -61,7 +61,9 @@ jobs:
           git add package-lock.json
           if ! git diff --cached --quiet; then
             git commit -m "chore: refresh dependency lockfile"
-            git push
+            git fetch origin main
+            git rebase origin/main
+            git push origin HEAD:main
           fi
       - name: Upload full audit report
         uses: actions/upload-artifact@v4
