@@ -57,8 +57,8 @@ function defaultState() {
 
 function assertPersistent(client) {
   const status = client.db?.getStatus?.();
-  if (!client.db || status?.isDegraded || status?.connectionType !== 'postgresql') {
-    const error = new Error('Tier Testing requires PostgreSQL. The bot is in degraded in-memory mode, so writes are blocked to prevent data loss.');
+  if (!client.db || !['postgresql', 'file'].includes(status?.connectionType)) {
+    const error = new Error('Tier Testing requires a persistent database or persistent file storage. Configure DATA_DIR on a persistent disk or connect PostgreSQL.');
     error.code = 'TIER_TESTING_DATABASE_UNAVAILABLE';
     throw error;
   }
