@@ -95,7 +95,7 @@ class TitanBot extends Client {
       startupLog('Slash commands registration complete');
       
       const databaseMode = dbStatus.isDegraded
-        ? 'Optional in-memory mode (data resets after restart)'
+        ? 'Persistent local file fallback (mount persistent disk)'
         : 'Connected (persistent data enabled)';
       const handlerSummary = `${this.buttons.size} buttons, ${this.selectMenus.size} menus, ${this.modals.size} modals`;
       startupLog(
