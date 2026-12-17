@@ -58,7 +58,7 @@ export default {
             const channel = config?.goodbyeChannelId ? guild.channels.cache.get(config.goodbyeChannelId) : null;
             if (!config?.goodbyeEnabled || !channel?.isTextBased?.()) return await replyUserError(interaction, { type: ErrorTypes.UNKNOWN, message: 'Goodbye is not configured or its channel is unavailable. Run /goodbye setup first.' });
             const message = formatWelcomeMessage(config.leaveMessage || config.leaveEmbed?.description || '{user} has left the server.', { user: interaction.user, guild });
-            const content = '🧪 **Goodbye test**\\n' + (config.goodbyePing ? interaction.user.toString() + ' ' : '') + message;
+            const content = '🧪 **Goodbye test**\n' + (config.goodbyePing ? interaction.user.toString() + ' ' : '') + message;
             await channel.send({ content, allowedMentions: config.goodbyePing ? { users: [interaction.user.id] } : { parse: [] } });
             return await InteractionHelper.safeEditReply(interaction, { content: 'Goodbye test sent to ' + channel + '.' });
         }
