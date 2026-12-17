@@ -45,7 +45,7 @@ export default {
                     option
                         .setName('message')
                         .setDescription(
-                            'Level-up message. Use {user} and {level} as placeholders (default provided)',
+                            'Level-up message. Use {user}, {level}, and {levelrole} as placeholders (default provided)',
                         )
                         .setMaxLength(500)
                         .setRequired(false),
