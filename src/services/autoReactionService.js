@@ -23,6 +23,13 @@ export function normalizeReactionEmoji(value) {
   return input;
 }
 
+export function parseReactionEmojis(value) {
+  const inputs = String(value || '').split(/[\s,]+/).filter(Boolean);
+  const emojis = inputs.map(normalizeReactionEmoji);
+  if (!emojis.length || emojis.some(emoji => !emoji)) return null;
+  return [...new Set(emojis)];
+}
+
 export async function applyConfiguredReaction(message, emoji) {
   if (!message || !emoji || !message.guild) return false;
   try {
