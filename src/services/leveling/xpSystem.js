@@ -32,6 +32,7 @@ export const addXp = wrapServiceBoundary(async function addXp(client, guild, mem
 
     let xpNeededForNextLevel = getXpForLevel(levelData.level);
     let didLevelUp = false;
+    const earnedRoleNames = [];
     const initialLevel = levelData.level;
 
     while (levelData.xp >= xpNeededForNextLevel && levelData.level < 1000) {
@@ -43,13 +44,14 @@ export const addXp = wrapServiceBoundary(async function addXp(client, guild, mem
       logger.info(`🎉 ${member.user.tag} leveled up to level ${levelData.level} in ${guild.name}`);
 
       if (config.roleRewards && config.roleRewards[levelData.level]) {
-        await awardRoleReward(guild, member, config.roleRewards[levelData.level], levelData.level);
+        const earnedRoleName = await awardRoleReward(guild, member, config.roleRewards[levelData.level], levelData.level);
+        if (earnedRoleName) earnedRoleNames.push(earnedRoleName);
       }
     }
 
     if (didLevelUp) {
       if (config.announceLevelUp) {
-        await sendLevelUpAnnouncement(guild, member, levelData, config);
+        await sendLevelUpAnnouncement(guild, member, levelData, config, earnedRoleNames);
       }
 
       try {
@@ -95,21 +97,23 @@ async function awardRoleReward(guild, member, roleId, level) {
 
     if (!role) {
       logger.warn(`Role ${roleId} not found for level ${level} reward in guild ${guild.id}`);
-      return;
+      return null;
     }
 
     if (member.roles.cache.has(roleId)) {
-      return;
+      return null;
     }
 
     await member.roles.add(role, `Level ${level} reward`);
     logger.info(`✅ Awarded role ${role.name} to ${member.user.tag} for reaching level ${level}`);
+    return role.name;
   } catch (error) {
     logger.error(`Failed to award role reward to ${member.user.id}:`, error);
+    return null;
   }
 }
 
-async function sendLevelUpAnnouncement(guild, member, levelData, config) {
+async function sendLevelUpAnnouncement(guild, member, levelData, config, earnedRoleNames = []) {
   try {
     const levelUpChannel = config.levelUpChannel
       ? guild.channels.cache.get(config.levelUpChannel)
@@ -129,7 +133,8 @@ async function sendLevelUpAnnouncement(guild, member, levelData, config) {
       .replace(/{user}/g, member.toString())
       .replace(/{level}/g, levelData.level)
       .replace(/{xp}/g, levelData.xp)
-      .replace(/{xpNeeded}/g, getXpForLevel(levelData.level + 1));
+      .replace(/{xpNeeded}/g, getXpForLevel(levelData.level + 1))
+      .replace(/{levelrole}/g, earnedRoleNames.join(', '));
 
     await levelUpChannel.send(message).catch(error => {
       logger.error(`Failed to send level up message in channel ${levelUpChannel.id}:`, error);
