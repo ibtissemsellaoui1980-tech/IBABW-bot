@@ -63,7 +63,7 @@ export default {
             const channel = config?.channelId ? guild.channels.cache.get(config.channelId) : null;
             if (!config?.enabled || !channel?.isTextBased?.()) return await replyUserError(interaction, { type: ErrorTypes.UNKNOWN, message: 'Welcome is not configured or its channel is unavailable. Run /welcome setup first.' });
             const message = formatWelcomeMessage(config.welcomeMessage || 'Welcome {user} to {server}!', { user: interaction.user, guild });
-            const content = '🧪 **Welcome test**\\n' + (config.welcomePing ? interaction.user.toString() + ' ' : '') + message;
+            const content = '🧪 **Welcome test**\n' + (config.welcomePing ? interaction.user.toString() + ' ' : '') + message;
             await channel.send({ content, allowedMentions: config.welcomePing ? { users: [interaction.user.id] } : { parse: [] } });
             return await InteractionHelper.safeEditReply(interaction, { content: 'Welcome test sent to ' + channel + '.' });
         }
