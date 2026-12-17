@@ -134,7 +134,15 @@ function collectCommandPayloads(client) {
     let totalSubcommands = 0;
     const registeredNames = new Set();
 
-    for (const command of client.commands.values()) {
+    // Keep Tier Testing's commands ahead of the cutoff when the application
+    // already has more than Discord's global command registration allowance.
+    const orderedCommands = [...client.commands.values()].sort((a, b) => {
+        const aTier = a.filePath?.replace(/\\/g, '/').endsWith('/Community/TierTesting.js') ? 0 : 1;
+        const bTier = b.filePath?.replace(/\\/g, '/').endsWith('/Community/TierTesting.js') ? 0 : 1;
+        return aTier - bTier;
+    });
+
+    for (const command of orderedCommands) {
         if (!command.data || typeof command.data.toJSON !== 'function') {
             logger.warn(`Command missing data or toJSON method: ${command}`);
             continue;
@@ -239,9 +247,10 @@ function prepareCommandsForRegistration(commands) {
         return commands;
     }
 
-    logger.warn(`Command count (${commands.length}) exceeds Discord limit (${MAX_COMMANDS}), truncating...`);
+    const omitted = commands.slice(MAX_COMMANDS).map(command => `/${command.name}`);
+    logger.warn(`Command count (${commands.length}) exceeds Discord's global command limit (${MAX_COMMANDS}). Omitting ${omitted.length} command(s): ${omitted.join(', ')}`);
     const truncated = commands.slice(0, MAX_COMMANDS);
-    logger.info(`Truncated to ${truncated.length} commands for registration`);
+    logger.info(`Registering ${truncated.length} commands; priority commands are kept first.`);
     return truncated;
 }
 
