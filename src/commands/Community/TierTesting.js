@@ -175,7 +175,7 @@ function testEmbed(test, client) {
       { name: '🧑‍⚖️  Tester', value: testerValue, inline: true },
       { name: '🎮  Gamemode', value: `**${test.gamemode}**`, inline: true },
       { name: '👥  Players', value: `▰`.repeat(Math.min(test.count, test.max)) + `▱`.repeat(Math.max(0, Math.min(test.max - test.count, 12))) + `\n\`${Math.min(test.count, test.max)}/${test.max}\``, inline: true },
-      { name: '📊  Status', value: closed ? '**FULL**' : '**OPEN**', inline: true }
+      { name: '📊  Status', value: closed ? '**Full**' : '**Open**', inline: true }
     )
     .setThumbnail(client?.user?.displayAvatarURL({ size: 256 }) || null)
     .setImage('https://images-ext-1.discordapp.net/external/8I_XwpHmpnZ9DxyuKgntaQgGXmd406QRXKLpISP1Kgg/%3Fsize%3D128/https/cdn.discordapp.com/avatars/1578760955637276775/5e9044fe5d04956e015ce4ba30397469.webp')
