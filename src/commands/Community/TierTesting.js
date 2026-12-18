@@ -166,10 +166,10 @@ function testEmbed(test, client) {
   return new EmbedBuilder()
     .setColor(0xFFD400)
     .setAuthor({
-      name: 'IBABW  •  TIER TESTING',
+      name: 'IBABW • Tier Testing',
       ...(client?.user ? { iconURL: client.user.displayAvatarURL({ size: 128 }) } : {})
     })
-    .setTitle(`⚔️  TIER TEST · ${test.gamemode.toUpperCase()}`)
+    .setTitle(`Tier Test ${test.gamemode}`)
     .setDescription(`🔴 **${testerValue}** is taking players for **${test.gamemode}**. Click **Get tested** and answer the questions to open a private ticket.`)
     .addFields(
       { name: '🧑‍⚖️  Tester', value: testerValue, inline: true },
@@ -374,7 +374,7 @@ async function execute(interaction, _guildConfig, client) {
     const resultEmbed = new EmbedBuilder()
       .setColor(0xFFD400)
       .setAuthor({
-        name: 'IBABW  •  TIER TESTING',
+        name: 'IBABW • Tier Testing',
         ...(client?.user ? { iconURL: client.user.displayAvatarURL({ size: 128 }) } : {})
       })
       .setTitle(`⚔️  TIER RESULT · ${gamemode.toUpperCase()}`)
