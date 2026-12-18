@@ -214,7 +214,7 @@ async function transcript(channel) {
   ].join('\n');
 }
 
-async function createTicket(interaction, client, state, test, ign) {
+async function createTicket(interaction, client, state, test, ign, region) {
   await interaction.deferReply({ ephemeral: true });
   const previousCooldown = state.cooldowns[interaction.user.id]?.[test.gamemode];
   test.count += 1;
@@ -238,10 +238,10 @@ async function createTicket(interaction, client, state, test, ign) {
     if (!state.cooldowns[interaction.user.id]) state.cooldowns[interaction.user.id] = {};
     state.cooldowns[interaction.user.id][test.gamemode] = Date.now() + COOLDOWN_MS;
     await addLog(client, interaction.guildId, state, 'ticket-created', interaction.user.id, {
-      testId: test.id, gamemode: test.gamemode, testeeIgn: ign, ticketChannelId: ticketChannel.id
+      testId: test.id, gamemode: test.gamemode, testeeIgn: ign, region, ticketChannelId: ticketChannel.id
     });
     await ticketChannel.send({
-      content: `<@${test.hostId}> <@${interaction.user.id}> please wait for the tester.\n\n**In-game name:** ${ign}`,
+      content: `<@${test.hostId}> <@${interaction.user.id}> please wait for the tester.\n\n**In-game name:** ${ign}\\n**Region:** ${region}`,
       allowedMentions: { users: [test.hostId, interaction.user.id] },
       components: [new ActionRowBuilder().addComponents(
         new ButtonBuilder().setCustomId(`ticket:close:${ticketChannel.id}`).setLabel('Lock Ticket').setStyle(ButtonStyle.Secondary),
@@ -539,9 +539,14 @@ async function handleButton(interaction, client, args) {
   if (!category || category.type !== ChannelType.GuildCategory) return interaction.reply({ content: 'The configured ticket category no longer exists.', ephemeral: true });
   if (test.closed || test.count >= test.max) return interaction.reply({ content: 'This test is closed or full.', ephemeral: true });
   const modal = new ModalBuilder().setCustomId(`ibabw:ign:${test.id}`).setTitle('Open Tier Test Ticket');
-  modal.addComponents(new ActionRowBuilder().addComponents(
-    new TextInputBuilder().setCustomId('ign').setLabel('Full in-game name').setPlaceholder('Enter your Bloxd.io username').setStyle(TextInputStyle.Short).setRequired(true).setMaxLength(50)
-  ));
+  modal.addComponents(
+    new ActionRowBuilder().addComponents(
+      new TextInputBuilder().setCustomId('ign').setLabel('Full in-game name').setPlaceholder('Enter your Bloxd.io username').setStyle(TextInputStyle.Short).setRequired(true).setMaxLength(50)
+    ),
+    new ActionRowBuilder().addComponents(
+      new TextInputBuilder().setCustomId('region').setLabel('Region').setPlaceholder('EU, NA, AS, etc.').setStyle(TextInputStyle.Short).setRequired(true).setMaxLength(30)
+    )
+  );
   return interaction.showModal(modal);
 }
 
@@ -556,8 +561,10 @@ async function handleModal(interaction, client, args) {
   if (cooldown) return interaction.reply({ content: `Wait **${formatDuration(cooldown)}** before opening another ${test.gamemode} ticket.`, ephemeral: true });
   if (test.closed || test.count >= test.max) return interaction.reply({ content: 'This test is closed or full.', ephemeral: true });
   const ign = interaction.fields.getTextInputValue('ign').trim();
+  const region = interaction.fields.getTextInputValue('region').trim();
   if (!ign) return interaction.reply({ content: 'Enter your in-game name.', ephemeral: true });
-  try { await createTicket(interaction, client, state, test, ign); }
+  if (!region) return interaction.reply({ content: 'Enter your region.', ephemeral: true });
+  try { await createTicket(interaction, client, state, test, ign, region); }
   catch (error) {
     return interaction.editReply({ content: 'Ticket creation failed. The slot was released; please try again or contact a Tier Tester.' }).catch(() => {});
   }
