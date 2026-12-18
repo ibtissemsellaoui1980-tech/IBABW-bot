@@ -203,6 +203,30 @@ class TitanBot extends Client {
       });
     });
 
+    // Public, read-only IBABW tier rankings. GUILD_ID is the sole source guild.
+    app.get('/api/tiers', async (req, res) => {
+      const guildId = String(process.env.GUILD_ID || '').trim();
+      if (!guildId) return res.status(503).json({ error: 'GUILD_ID is not configured on the bot.' });
+      try {
+        const state = await this.db?.get?.('guild:' + guildId + ':ibabw:tier-testing', null);
+        const logs = Array.isArray(state?.logs) ? state.logs : [];
+        const modeMap = { Sword: 'Sword', Enchant: 'Enchant', Pot: 'Pot', Soup: 'Soup', UHC: 'UHC', Hole: 'Hole', Skywars: 'SWS', Bedwars: 'BWS', SWS: 'SWS', BWS: 'BWS', Combo: 'Combo' };
+        const latest = new Map();
+        for (const entry of logs) {
+          if (entry?.type !== 'tier-result' || String(entry.guildId) !== guildId || !entry.testeeId || !entry.testeeTag || !entry.tier || !modeMap[entry.gamemode]) continue;
+          const gamemode = modeMap[entry.gamemode];
+          const key = String(entry.testeeId) + ':' + gamemode;
+          const record = { playerId: String(entry.testeeId), player: String(entry.testeeTag), gamemode, tier: String(entry.tier).toUpperCase(), score: String(entry.score || ''), testerId: String(entry.actorId || ''), updatedAt: entry.timestamp || null };
+          const previous = latest.get(key);
+          if (!previous || Date.parse(record.updatedAt || 0) >= Date.parse(previous.updatedAt || 0)) latest.set(key, record);
+        }
+        const results = [...latest.values()].sort((a, b) => a.gamemode.localeCompare(b.gamemode) || a.player.localeCompare(b.player));
+        return res.set('Cache-Control', 'public, max-age=15').json({ guildId, totalResults: logs.filter(entry => entry?.type === 'tier-result' && String(entry.guildId) === guildId).length, players: new Set(results.map(entry => entry.playerId)).size, results });
+      } catch (error) {
+        logger.error('Could not load public IBABW tier rankings:', error);
+        return res.status(500).json({ error: 'Could not load tier rankings.' });
+      }
+    });
     app.get('/', (req, res) => {
       res.status(200).json({ 
         message: 'TitanBot System Online',
