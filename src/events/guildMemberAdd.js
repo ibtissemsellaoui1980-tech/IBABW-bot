@@ -81,6 +81,16 @@ export default {
         if (Array.isArray(welcomeConfig?.roleIds) && welcomeConfig.roleIds.length > 0) {
             const delay = Math.max(0, Number(welcomeConfig.autoRoleDelay) || 0);
             const assignConfiguredRoles = async () => {
+                const latestMember = await guild.members.fetch(member.id).catch(() => member);
+                const latestGuildConfig = await getGuildConfig(member.client, guild.id);
+                const verifiedRoleIds = [
+                    latestGuildConfig?.verification?.roleId,
+                    latestGuildConfig?.verification?.autoVerify?.roleId
+                ].filter(Boolean);
+                if (verifiedRoleIds.some(roleId => latestMember.roles.cache.has(roleId))) {
+                    logger.debug(`[Autorole] Skipping pre-verification auto-roles for already-verified member ${member.id}`);
+                    return;
+                }
                 const roles = await guild.roles.fetch().catch(() => guild.roles.cache);
                 for (const roleId of [...new Set(welcomeConfig.roleIds)]) {
                     const role = roles.get(roleId);
