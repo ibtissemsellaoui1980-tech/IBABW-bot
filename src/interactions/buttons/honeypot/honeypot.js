@@ -22,7 +22,7 @@ export default {
         const embed = new EmbedBuilder()
             .setColor(0x111111)
             .setTitle('🍯 Honeypot Kick History')
-            .setDescription(lines.length ? lines.join('\\n') : 'No honeypot kicks have been recorded yet.')
+            .setDescription(lines.length ? lines.join('\n') : 'No honeypot kicks have been recorded yet.')
             .addFields({ name: 'Total kicks', value: String(Number(config?.kicks) || 0), inline: true })
             .setFooter({ text: 'Showing the 10 most recent kicks (history is retained up to 50).' });
 
