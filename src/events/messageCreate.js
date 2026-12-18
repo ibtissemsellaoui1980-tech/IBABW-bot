@@ -44,12 +44,21 @@ export default {
         const honeypotConfig = await client.db.get(honeypotKey);
         if (honeypotConfig?.channelId === message.channel.id) {
           const member = message.member || await message.guild.members.fetch(message.author.id).catch(() => null);
-          if (!member || member.id === message.guild.ownerId || member.permissions.has(PermissionFlagsBits.Administrator) || !member.kickable) {
+          if (!member || member.id === message.guild.ownerId || member.permissions.has(PermissionFlagsBits.Administrator) || !member.bannable) {
             return;
           }
 
           try {
-            await member.kick('Honeypot: message sent in the designated honeypot channel.');
+            await message.guild.members.ban(member.id, {
+              deleteMessageSeconds: 604800,
+              reason: 'Honeypot softban: message sent in the designated honeypot channel.'
+            });
+            try {
+              await message.guild.members.unban(member.id, 'Honeypot softban completed; user may rejoin.');
+            } catch (unbanError) {
+              logger.error(`Honeypot softban could not unban user ${member.id}:`, unbanError);
+              throw new Error(`Honeypot ban succeeded but unban failed for ${member.id}: ${unbanError.message}`);
+            }
 
             let inviteLink = honeypotConfig.inviteUrl || (message.guild.vanityURLCode
               ? `https://discord.gg/${message.guild.vanityURLCode}`
@@ -108,7 +117,7 @@ export default {
             const counterEmbed = new EmbedBuilder()
               .setColor(0x111111)
               .setTitle('DO NOT SEND MESSAGES IN THIS CHANNEL')
-              .setDescription('This channel is used to catch spam bots.\\nAny messages sent here will result in a kick.')
+              .setDescription('This channel is used to catch spam bots.\\nAny messages sent here will result in a softban.')
               .setThumbnail(botAvatar);
             const row = new ActionRowBuilder().addComponents(
               new ButtonBuilder()
