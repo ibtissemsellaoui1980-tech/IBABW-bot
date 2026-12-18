@@ -214,7 +214,7 @@ async function transcript(channel) {
   ].join('\n');
 }
 
-async function createTicket(interaction, client, state, test, ign, region) {
+async function createTicket(interaction, client, state, test, ign, region = null) {
   await interaction.deferReply({ ephemeral: true });
   const previousCooldown = state.cooldowns[interaction.user.id]?.[test.gamemode];
   test.count += 1;
@@ -238,7 +238,7 @@ async function createTicket(interaction, client, state, test, ign, region) {
     if (!state.cooldowns[interaction.user.id]) state.cooldowns[interaction.user.id] = {};
     state.cooldowns[interaction.user.id][test.gamemode] = Date.now() + COOLDOWN_MS;
     await addLog(client, interaction.guildId, state, 'ticket-created', interaction.user.id, {
-      testId: test.id, gamemode: test.gamemode, testeeIgn: ign, region, ticketChannelId: ticketChannel.id
+      testId: test.id, gamemode: test.gamemode, testeeIgn: ign, ...(region ? { region } : {}), ticketChannelId: ticketChannel.id
     });
     await ticketChannel.send({
       content: `<@${test.hostId}> <@${interaction.user.id}> please wait for the tester.\n\n**In-game name:** ${ign}\n**Region:** ${region}`,
@@ -359,13 +359,25 @@ async function execute(interaction, _guildConfig, client) {
     const oldRoles = interaction.guild.roles.cache.filter(r => r.name.startsWith(`${gamemode} `) && r.id !== targetRole.id && member.roles.cache.has(r.id));
     if (oldRoles.size) await member.roles.remove(oldRoles, 'Updated tier-test result');
     if (!member.roles.cache.has(targetRole.id)) await member.roles.add(targetRole, 'Tier-test result');
-    const resultEmbed = new EmbedBuilder().setColor(0x5865f2).setTitle('New PvP Test Result')
+    const resultEmbed = new EmbedBuilder()
+      .setColor(0xFFD400)
+      .setAuthor({
+        name: 'IBABW  •  TIER TESTING',
+        ...(client?.user ? { iconURL: client.user.displayAvatarURL({ size: 128 }) } : {})
+      })
+      .setTitle(`⚔️  TIER RESULT · ${gamemode.toUpperCase()}`)
+      .setDescription(`🏆 **${testee.tag}** has received a new tier result.`)
       .addFields(
-        { name: 'Gamemode', value: gamemode, inline: true }, { name: 'Tier', value: tier, inline: true },
-        { name: 'Score', value: score.replace(/\s+/g, ''), inline: true },
-        { name: 'Testee', value: `<@${testee.id}>`, inline: true }, { name: 'Tester', value: `<@${interaction.user.id}>`, inline: true },
-        { name: 'Comment', value: comment.slice(0, 1024) }
-      ).setFooter({ text: `Result ID: ${Date.now().toString(36)}` }).setTimestamp();
+        { name: '🧑‍⚖️  Tester', value: `<@${interaction.user.id}>`, inline: true },
+        { name: '🎮  Gamemode', value: `**${gamemode}**`, inline: true },
+        { name: '🏅  Tier', value: `**${tier}**`, inline: true },
+        { name: '📊  Score', value: `**${score.replace(/\\s+/g, '')}**`, inline: true },
+        { name: '👤  Testee', value: `<@${testee.id}>`, inline: true },
+        { name: '💬  Comment', value: comment.slice(0, 1024) }
+      )
+      .setThumbnail(client?.user?.displayAvatarURL({ size: 256 }) || null)
+      .setFooter({ text: 'IBABW  •  Tier Testing' })
+      .setTimestamp();
     await interaction.channel.send({ embeds: [resultEmbed], allowedMentions: { users: [testee.id, interaction.user.id] } });
     await addLog(client, interaction.guildId, state, 'tier-result', interaction.user.id, {
       testeeId: testee.id, testeeTag: testee.tag, gamemode, tier, score: score.replace(/\s+/g, ''), roleId: targetRole.id,
@@ -539,14 +551,17 @@ async function handleButton(interaction, client, args) {
   if (!category || category.type !== ChannelType.GuildCategory) return interaction.reply({ content: 'The configured ticket category no longer exists.', ephemeral: true });
   if (test.closed || test.count >= test.max) return interaction.reply({ content: 'This test is closed or full.', ephemeral: true });
   const modal = new ModalBuilder().setCustomId(`ibabw:ign:${test.id}`).setTitle('Open Tier Test Ticket');
-  modal.addComponents(
+  const modalRows = [
     new ActionRowBuilder().addComponents(
       new TextInputBuilder().setCustomId('ign').setLabel('Full in-game name').setPlaceholder('Enter your Bloxd.io username').setStyle(TextInputStyle.Short).setRequired(true).setMaxLength(50)
-    ),
-    new ActionRowBuilder().addComponents(
-      new TextInputBuilder().setCustomId('region').setLabel('Region').setPlaceholder('EU, NA, AS, etc.').setStyle(TextInputStyle.Short).setRequired(true).setMaxLength(30)
     )
-  );
+  ];
+  if (process.env.GUILD_ID && interaction.guildId === process.env.GUILD_ID) {
+    modalRows.push(new ActionRowBuilder().addComponents(
+      new TextInputBuilder().setCustomId('region').setLabel('Region').setPlaceholder('EU, NA, AS, etc.').setStyle(TextInputStyle.Short).setRequired(true).setMaxLength(30)
+    ));
+  }
+  modal.addComponents(...modalRows);
   return interaction.showModal(modal);
 }
 
@@ -561,9 +576,13 @@ async function handleModal(interaction, client, args) {
   if (cooldown) return interaction.reply({ content: `Wait **${formatDuration(cooldown)}** before opening another ${test.gamemode} ticket.`, ephemeral: true });
   if (test.closed || test.count >= test.max) return interaction.reply({ content: 'This test is closed or full.', ephemeral: true });
   const ign = interaction.fields.getTextInputValue('ign').trim();
-  const region = interaction.fields.getTextInputValue('region').trim();
+  const region = process.env.GUILD_ID && interaction.guildId === process.env.GUILD_ID
+    ? interaction.fields.getTextInputValue('region').trim()
+    : null;
   if (!ign) return interaction.reply({ content: 'Enter your in-game name.', ephemeral: true });
-  if (!region) return interaction.reply({ content: 'Enter your region.', ephemeral: true });
+  if (process.env.GUILD_ID && interaction.guildId === process.env.GUILD_ID && !region) {
+    return interaction.reply({ content: 'Enter your region.', ephemeral: true });
+  }
   try { await createTicket(interaction, client, state, test, ign, region); }
   catch (error) {
     return interaction.editReply({ content: 'Ticket creation failed. The slot was released; please try again or contact a Tier Tester.' }).catch(() => {});
