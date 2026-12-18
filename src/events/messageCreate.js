@@ -1,4 +1,4 @@
-import { Events } from 'discord.js';
+import { Events, ActionRowBuilder, ButtonBuilder, ButtonStyle, EmbedBuilder } from 'discord.js';
 import { getAutoReactionConfig, applyConfiguredReaction } from '../services/autoReactionService.js';
 import { logger } from '../utils/logger.js';
 import { getLevelingConfig, getUserLevelData } from '../services/leveling/leveling.js';
@@ -55,21 +55,30 @@ export default {
             });
             await message.guild.members.unban(member.id, 'Honeypot softban completed');
 
-            const updated = { ...honeypotConfig, kicks: (Number(honeypotConfig.kicks) || 0) + 1 };
+            const history = Array.isArray(honeypotConfig.kickHistory) ? honeypotConfig.kickHistory : [];
+            const updated = {
+              ...honeypotConfig,
+              kicks: (Number(honeypotConfig.kicks) || 0) + 1,
+              kickHistory: [{ userId: member.id, username: member.user.tag || member.user.username, timestamp: Date.now() }, ...history].slice(0, 50)
+            };
             await client.db.set(honeypotKey, updated);
 
             const botAvatar = client.user.displayAvatarURL({ extension: 'png', size: 256 });
-            const { EmbedBuilder } = await import('discord.js');
             const counterEmbed = new EmbedBuilder()
               .setColor(0x111111)
               .setTitle('DO NOT SEND MESSAGES IN THIS CHANNEL')
               .setDescription('This channel is used to catch spam bots.\\nAny messages sent here will result in a softban.')
-              .setThumbnail(botAvatar)
-              .addFields({ name: '🍯 Kicks', value: String(updated.kicks), inline: false });
+              .setThumbnail(botAvatar);
+            const row = new ActionRowBuilder().addComponents(
+              new ButtonBuilder()
+                .setCustomId(`honeypot_kicks:${message.guild.id}`)
+                .setLabel(`🍯 Kicks: ${updated.kicks}`)
+                .setStyle(ButtonStyle.Secondary)
+            );
 
             const recent = await message.channel.messages.fetch({ limit: 10 }).catch(() => null);
             const statusMessage = recent?.find(item => item.author.id === client.user.id && item.embeds.length);
-            if (statusMessage) await statusMessage.edit({ embeds: [counterEmbed] }).catch(() => {});
+            if (statusMessage) await statusMessage.edit({ embeds: [counterEmbed], components: [row] }).catch(() => {});
           } catch (error) {
             logger.error('Honeypot softban failed:', error);
           }
