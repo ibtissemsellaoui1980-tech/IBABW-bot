@@ -160,31 +160,39 @@ function formatDuration(ms) {
   const totalMinutes = Math.ceil(ms / 60000);
   return `${Math.floor(totalMinutes / 60)}h ${totalMinutes % 60}m`;
 }
-function testEmbed(test) {
+function testEmbed(test, client) {
   const closed = test.closed || test.count >= test.max;
-  return new EmbedBuilder().setColor(closed ? 0xed4245 : 0x57f287)
-    .setTitle(`${test.gamemode} Tier Test`)
-    .setDescription(`<@${test.hostId}> is available to test **${test.gamemode}**.`)
+  const testerValue = `<@${test.hostId}>${test.testerTier ? ` (\`${test.testerTier}\`)` : ''}`;
+  return new EmbedBuilder()
+    .setColor(0xFFD400)
+    .setAuthor({
+      name: 'IBABW  •  TIER TESTING',
+      ...(client?.user ? { iconURL: client.user.displayAvatarURL({ size: 128 }) } : {})
+    })
+    .setTitle(`⚔️  TIER TEST · ${test.gamemode.toUpperCase()}`)
+    .setDescription(`🔴 **${testerValue}** is taking players for **${test.gamemode}**. Click **Get tested** and answer the questions to open a private ticket.`)
     .addFields(
-      { name: 'Status', value: closed ? 'Closed' : 'Open', inline: true },
-      { name: 'Ticket slots', value: `${Math.min(test.count, test.max)} / ${test.max}`, inline: true },
-      { name: 'Tester', value: `<@${test.hostId}>`, inline: true },
-      { name: 'Time', value: `<t:${Math.floor(new Date(test.createdAt).getTime() / 1000)}:f>`, inline: true },
-      ...(test.testerTier ? [{ name: 'Tester Tier', value: test.testerTier, inline: true }] : [])
-    ).setFooter({ text: `Test ID: ${test.id}` }).setTimestamp(new Date(test.createdAt));
+      { name: '🧑‍⚖️  Tester', value: testerValue, inline: true },
+      { name: '🎮  Gamemode', value: `**${test.gamemode}**`, inline: true },
+      { name: '👥  Players', value: `▰`.repeat(Math.min(test.count, test.max)) + `▱`.repeat(Math.max(0, Math.min(test.max - test.count, 12))) + `\n\`${Math.min(test.count, test.max)}/${test.max}\``, inline: true },
+      { name: '📊  Status', value: closed ? '**FULL**' : '**OPEN**', inline: true }
+    )
+    .setThumbnail(client?.user?.displayAvatarURL({ size: 256 }) || null)
+    .setFooter({ text: 'IBABW  •  Tier Testing' })
+    .setTimestamp(new Date(test.createdAt));
 }
 function testRows(test) {
   const closed = test.closed || test.count >= test.max;
   return [new ActionRowBuilder().addComponents(
-    new ButtonBuilder().setCustomId(`ibabw:open:${test.id}`).setLabel(closed ? 'Test Closed' : 'Open Ticket').setStyle(ButtonStyle.Primary).setDisabled(closed),
-    new ButtonBuilder().setCustomId(`ibabw:close:${test.id}`).setLabel('Close Test').setStyle(ButtonStyle.Danger).setDisabled(closed)
+    new ButtonBuilder().setCustomId(`ibabw:open:${test.id}`).setLabel(closed ? 'Test Full' : 'Get tested').setStyle(ButtonStyle.Primary).setDisabled(closed),
+    new ButtonBuilder().setCustomId(`ibabw:close:${test.id}`).setLabel('Close Test').setStyle(ButtonStyle.Secondary).setDisabled(closed)
   )];
 }
 async function refreshTest(client, test) {
   if (!test.announcementChannelId || !test.announcementMessageId) return;
   const channel = await client.channels.fetch(test.announcementChannelId).catch(() => null);
   const message = await channel?.messages.fetch(test.announcementMessageId).catch(() => null);
-  if (message) await message.edit({ embeds: [testEmbed(test)], components: testRows(test) });
+  if (message) await message.edit({ embeds: [testEmbed(test, client)], components: testRows(test) });
 }
 
 async function transcript(channel) {
@@ -324,7 +332,7 @@ async function execute(interaction, _guildConfig, client) {
       testerTier: testerTierRole?.name.trim().toUpperCase() || null,
       announcementChannelId: interaction.channelId, announcementMessageId: null, ticketChannels: []
     };
-    const message = await interaction.reply({ content: `<@&${state.pingRoleId}>`, embeds: [testEmbed(test)], components: testRows(test), allowedMentions: { roles: [state.pingRoleId] }, fetchReply: true });
+    const message = await interaction.reply({ content: `<@&${state.pingRoleId}>`, embeds: [testEmbed(test, client)], components: testRows(test), allowedMentions: { roles: [state.pingRoleId] }, fetchReply: true });
     test.announcementMessageId = message.id;
     state.tests[test.id] = test;
     state.dailyUsage[today][interaction.user.id] = used + 1;
