@@ -78,25 +78,32 @@ export default {
             }
         }
         
-        if (welcomeConfig?.roleIds && welcomeConfig.roleIds.length > 0) {
-            const delay = welcomeConfig.autoRoleDelay || 0;
-            const singleRoleId = welcomeConfig.roleIds[0];
-            
-            if (delay > 0) {
-                const timeout = setTimeout(async () => {
-                    const role = guild.roles.cache.get(singleRoleId);
-                    if (role) {
-                        await assignRoleSafely(member, role);
+        if (Array.isArray(welcomeConfig?.roleIds) && welcomeConfig.roleIds.length > 0) {
+            const delay = Math.max(0, Number(welcomeConfig.autoRoleDelay) || 0);
+            const assignConfiguredRoles = async () => {
+                const roles = await guild.roles.fetch().catch(() => guild.roles.cache);
+                for (const roleId of [...new Set(welcomeConfig.roleIds)]) {
+                    const role = roles.get(roleId);
+                    if (!role) {
+                        logger.warn(`[Autorole] Configured role ${roleId} was not found in ${guild.id}`);
+                        continue;
                     }
-                }, delay * 1000);
-                if (typeof timeout.unref === 'function') {
-                    timeout.unref();
-                }
-            } else {
-                const role = guild.roles.cache.get(singleRoleId);
-                if (role) {
+                    if (role.managed || role.id === guild.id || role.position >= guild.members.me.roles.highest.position) {
+                        logger.warn(`[Autorole] Cannot assign role ${role.name} (${role.id}) in ${guild.id}; check role hierarchy and role type.`);
+                        continue;
+                    }
                     await assignRoleSafely(member, role);
                 }
+            };
+            if (delay > 0) {
+                const timeout = setTimeout(() => {
+                    assignConfiguredRoles().catch(error => {
+                        logger.error(`[Autorole] Delayed role assignment failed for member ${member.id}:`, error);
+                    });
+                }, delay * 1000);
+                if (typeof timeout.unref === 'function') timeout.unref();
+            } else {
+                await assignConfiguredRoles();
             }
         }
         
