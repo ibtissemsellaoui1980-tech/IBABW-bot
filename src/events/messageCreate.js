@@ -51,33 +51,41 @@ export default {
           try {
             await member.kick('Honeypot: message sent in the designated honeypot channel.');
 
-            let inviteLink = message.guild.vanityURLCode
+            let inviteLink = honeypotConfig.inviteUrl || (message.guild.vanityURLCode
               ? `https://discord.gg/${message.guild.vanityURLCode}`
-              : null;
-            const botMember = message.guild.members.me;
-            const inviteChannels = [
-              message.guild.systemChannel,
-              ...message.guild.channels.cache.values()
-            ].filter((channel, index, channels) =>
-              channel &&
-              channels.findIndex(item => item.id === channel.id) === index &&
-              [ChannelType.GuildText, ChannelType.GuildAnnouncement].includes(channel.type) &&
-              channel.id !== message.channel.id &&
-              channel.permissionsFor(botMember)?.has(PermissionFlagsBits.CreateInstantInvite)
-            );
+              : null);
 
-            for (const inviteChannel of inviteChannels) {
-              try {
-                const invite = await inviteChannel.createInvite({
-                  maxAge: 0,
-                  maxUses: 0,
-                  unique: true,
-                  reason: 'Honeypot kick rejoin invite'
-                });
-                inviteLink = invite.url;
-                break;
-              } catch (error) {
-                logger.warn(`Could not create a honeypot rejoin invite in ${inviteChannel.id}:`, error);
+            if (!inviteLink) {
+              const botMember = message.guild.members.me;
+              const inviteChannels = [
+                message.guild.systemChannel,
+                ...message.guild.channels.cache.values()
+              ].filter((channel, index, channels) =>
+                channel &&
+                channels.findIndex(item => item.id === channel.id) === index &&
+                [ChannelType.GuildText, ChannelType.GuildAnnouncement].includes(channel.type) &&
+                channel.id !== message.channel.id &&
+                channel.permissionsFor(botMember)?.has(PermissionFlagsBits.CreateInstantInvite)
+              );
+
+              for (const inviteChannel of inviteChannels) {
+                try {
+                  const invite = await inviteChannel.createInvite({
+                    maxAge: 0,
+                    maxUses: 0,
+                    unique: true,
+                    reason: 'Permanent honeypot rejoin invite'
+                  });
+                  inviteLink = invite.url;
+                  await client.db.set(honeypotKey, {
+                    ...honeypotConfig,
+                    inviteUrl: inviteLink,
+                    inviteChannelId: inviteChannel.id
+                  });
+                  break;
+                } catch (error) {
+                  logger.warn(`Could not create the permanent honeypot rejoin invite in ${inviteChannel.id}:`, error);
+                }
               }
             }
 
