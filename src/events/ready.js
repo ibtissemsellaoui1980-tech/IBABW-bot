@@ -5,7 +5,7 @@ import { reconcileReactionRoleMessages } from "../services/reactionRoleService.j
 import { reconcileTicketPanels, reconcileVerificationPanels, reconcileReactionRolePanelHealth } from "../services/panelHealthService.js";
 import { reconcileLevelRoles } from "../services/leveling/levelRoleSyncService.js";
 import { initRiffyAfterReady } from "../services/music/riffySetup.js";
-import { applyBotNameStyleToAllGuilds } from "../services/botNameStyle.js";
+import { applyBotNameStyleToAllGuilds, applyBotProfileEffect } from "../services/botNameStyle.js";
 
 export default {
   name: Events.ClientReady,
@@ -30,7 +30,7 @@ export default {
         logger.error("Failed to set configured presence:", presenceError);
       }
 
-      await applyBotNameStyleToAllGuilds(client);
+      await applyBotNameStyleToAllGuilds(client);\n      await applyBotProfileEffect(client);
 
       if (client.config?.features?.music) {
         initRiffyAfterReady(client);
