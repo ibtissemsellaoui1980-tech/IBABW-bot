@@ -1,4 +1,4 @@
-import { SlashCommandBuilder, PermissionFlagsBits, ChannelType, EmbedBuilder } from 'discord.js';
+import { SlashCommandBuilder, PermissionFlagsBits, ChannelType, EmbedBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle } from 'discord.js';
 import { InteractionHelper } from '../../utils/interactionHelper.js';
 import { successEmbed } from '../../utils/embeds.js';
 
@@ -37,14 +37,15 @@ export default {
             .setColor(0x111111)
             .setTitle('DO NOT SEND MESSAGES IN THIS CHANNEL')
             .setDescription('This channel is used to catch spam bots.\nAny messages sent here will result in a softban.')
-            .setThumbnail(avatar)
-            .addFields({
-                name: '🍯 Kicks',
-                value: String(saved.kicks || 0),
-                inline: false
-            });
+            .setThumbnail(avatar);
+        const row = new ActionRowBuilder().addComponents(
+            new ButtonBuilder()
+                .setCustomId(`honeypot_kicks:${interaction.guildId}`)
+                .setLabel(`🍯 Kicks: ${saved.kicks || 0}`)
+                .setStyle(ButtonStyle.Secondary)
+        );
 
-        await channel.send({ embeds: [embed] });
+        await channel.send({ embeds: [embed], components: [row] });
         return InteractionHelper.universalReply(interaction, {
             embeds: [successEmbed('Honeypot Channel Set', `The honeypot channel is now ${channel}.`)]
         });
