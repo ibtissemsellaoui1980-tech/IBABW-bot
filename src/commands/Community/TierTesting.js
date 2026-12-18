@@ -177,9 +177,7 @@ function testEmbed(test, client) {
       { name: '👥  Players', value: `▰`.repeat(Math.min(test.count, test.max)) + `▱`.repeat(Math.max(0, Math.min(test.max - test.count, 12))) + `\n\`${Math.min(test.count, test.max)}/${test.max}\``, inline: true },
       { name: '📊  Status', value: closed ? '**Full**' : '**Open**', inline: true }
     )
-    .setThumbnail(client?.user?.displayAvatarURL({ size: 256 }) || null)
-    .setImage('https://images-ext-1.discordapp.net/external/8I_XwpHmpnZ9DxyuKgntaQgGXmd406QRXKLpISP1Kgg/%3Fsize%3D128/https/cdn.discordapp.com/avatars/1578760955637276775/5e9044fe5d04956e015ce4ba30397469.webp')
-    .addFields({ name: 'Tier Rage', value: 'ping D21FB050 • Today at 16:39' })
+    .setThumbnail(client?.user?.displayAvatarURL({ size: 128 }) || null)
     .setFooter({ text: 'IBABW  •  Tier Testing' })
     .setTimestamp(new Date(test.createdAt));
 }
@@ -387,9 +385,7 @@ async function execute(interaction, _guildConfig, client) {
         { name: '👤  Testee', value: `<@${testee.id}>`, inline: true },
         { name: '💬  Comment', value: comment.slice(0, 1024) }
       )
-      .setThumbnail(client?.user?.displayAvatarURL({ size: 256 }) || null)
-      .setImage('https://images-ext-1.discordapp.net/external/8I_XwpHmpnZ9DxyuKgntaQgGXmd406QRXKLpISP1Kgg/%3Fsize%3D128/https/cdn.discordapp.com/avatars/1578760955637276775/5e9044fe5d04956e015ce4ba30397469.webp')
-      .addFields({ name: 'Tier Rage', value: 'ping D21FB050 • Today at 16:39' })
+      .setThumbnail(client?.user?.displayAvatarURL({ size: 128 }) || null)
       .setFooter({ text: 'IBABW  •  Tier Testing' })
       .setTimestamp();
     await interaction.channel.send({ embeds: [resultEmbed], allowedMentions: { users: [testee.id, interaction.user.id] } });
