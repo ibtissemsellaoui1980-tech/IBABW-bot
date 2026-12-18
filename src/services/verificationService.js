@@ -4,6 +4,7 @@ import { PermissionFlagsBits } from 'discord.js';
 import { botConfig } from '../config/bot.js';
 import { logger } from '../utils/logger.js';
 import { getGuildConfig, setGuildConfig } from './config/guildConfig.js';
+import { getWelcomeConfig } from '../utils/database.js';
 import { createError, ErrorTypes } from '../utils/errorHandler.js';
 import { insertVerificationAudit } from '../utils/database.js';
 import { ensureTypedServiceError } from '../utils/serviceErrorBoundary.js';
@@ -80,6 +81,7 @@ export async function verifyUser(client, guildId, userId, options = {}) {
         }
 
         if (member.roles.cache.has(verifiedRole.id)) {
+            await removeConfiguredAutoRoles(member, client, verifiedRole.id, 'User already verified; removing pre-verification auto-roles.');
             return {
                 status: 'already_verified',
                 userId,
@@ -92,6 +94,7 @@ export async function verifyUser(client, guildId, userId, options = {}) {
         await trackVerificationAttempt(userId, guildId, defaultMaxAttempts, defaultAttemptWindowMs);
 
         await member.roles.add(verifiedRole.id, `User verified (${source})`);
+        await removeConfiguredAutoRoles(member, client, verifiedRole.id, `User verified (${source}); removing pre-verification auto-roles.`);
 
         logVerificationAction(client, guildId, userId, 'verified', {
             source,
@@ -132,6 +135,29 @@ export async function verifyUser(client, guildId, userId, options = {}) {
             errorCode: typedError.context?.errorCode
         });
         throw typedError;
+    }
+}
+
+async function removeConfiguredAutoRoles(member, client, verifiedRoleId, reason) {
+    try {
+        const welcomeConfig = await getWelcomeConfig(client, member.guild.id);
+        const configuredRoleIds = Array.isArray(welcomeConfig?.roleIds) ? welcomeConfig.roleIds : [];
+        const rolesToRemove = [...new Set(configuredRoleIds)]
+            .filter(roleId => roleId && roleId !== verifiedRoleId && member.roles.cache.has(roleId));
+        if (rolesToRemove.length) {
+            await member.roles.remove(rolesToRemove, reason);
+            logger.info('Removed pre-verification auto-roles after verification', {
+                guildId: member.guild.id,
+                userId: member.id,
+                roleIds: rolesToRemove
+            });
+        }
+    } catch (error) {
+        logger.error('Failed to remove pre-verification auto-roles after verification', {
+            guildId: member.guild.id,
+            userId: member.id,
+            error: error.message
+        });
     }
 }
 
@@ -236,6 +262,7 @@ export async function autoVerifyOnJoin(client, guild, member, verificationConfig
         }
 
         await member.roles.add(verifiedRole.id, 'Auto-verified on join');
+        await removeConfiguredAutoRoles(member, client, verifiedRole.id, 'User auto-verified on join; removing pre-verification auto-roles.');
 
         logVerificationAction(client, guild.id, member.id, 'auto_verified', {
             criteria: verificationConfig.autoVerify.criteria,
