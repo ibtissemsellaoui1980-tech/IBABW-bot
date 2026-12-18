@@ -166,7 +166,7 @@ function testEmbed(test, client) {
   return new EmbedBuilder()
     .setColor(0xFFD400)
     .setAuthor({
-      name: 'IBABW  •  TIER TESTING',
+      name: 'IBABW Bot  •  TIER TESTING',
       ...(client?.user ? { iconURL: client.user.displayAvatarURL({ size: 128 }) } : {})
     })
     .setTitle(`⚔️  TIER TEST · ${test.gamemode.toUpperCase()}`)
@@ -178,7 +178,8 @@ function testEmbed(test, client) {
       { name: '📊  Status', value: closed ? '**FULL**' : '**OPEN**', inline: true }
     )
     .setThumbnail(client?.user?.displayAvatarURL({ size: 256 }) || null)
-    .setFooter({ text: 'IBABW  •  Tier Testing' })
+    .setImage('https://images-ext-1.discordapp.net/external/8I_XwpHmpnZ9DxyuKgntaQgGXmd406QRXKLpISP1Kgg/%3Fsize%3D128/https/cdn.discordapp.com/avatars/1578760955637276775/5e9044fe5d04956e015ce4ba30397469.webp')
+    .setFooter({ text: 'IBABW Bot  •  Tier Testing' })
     .setTimestamp(new Date(test.createdAt));
 }
 function testRows(test) {
@@ -313,7 +314,6 @@ async function execute(interaction, _guildConfig, client) {
 
   if (name === 'tiertest') {
     if (!tester) return interaction.reply({ content: 'Only configured Tier Testers can publish tier tests.', ephemeral: true });
-    if (!state.pingRoleId) return interaction.reply({ content: 'Configure the ping role first with /tiertestpingrole.', ephemeral: true });
     if (!state.ticketCategoryId || !state.testerRoleId) return interaction.reply({ content: 'Configure the ticket category and tester role first.', ephemeral: true });
     const gamemode = interaction.options.getString('gamemode', true);
     const max = interaction.options.getInteger('ticket', true);
@@ -332,7 +332,7 @@ async function execute(interaction, _guildConfig, client) {
       testerTier: testerTierRole?.name.trim().toUpperCase() || null,
       announcementChannelId: interaction.channelId, announcementMessageId: null, ticketChannels: []
     };
-    const message = await interaction.reply({ content: `<@&${state.pingRoleId}>`, embeds: [testEmbed(test, client)], components: testRows(test), allowedMentions: { roles: [state.pingRoleId] }, fetchReply: true });
+    const message = await interaction.reply({ embeds: [testEmbed(test, client)], components: testRows(test), fetchReply: true });
     test.announcementMessageId = message.id;
     state.tests[test.id] = test;
     state.dailyUsage[today][interaction.user.id] = used + 1;
@@ -376,7 +376,8 @@ async function execute(interaction, _guildConfig, client) {
         { name: '💬  Comment', value: comment.slice(0, 1024) }
       )
       .setThumbnail(client?.user?.displayAvatarURL({ size: 256 }) || null)
-      .setFooter({ text: 'IBABW  •  Tier Testing' })
+      .setImage('https://images-ext-1.discordapp.net/external/8I_XwpHmpnZ9DxyuKgntaQgGXmd406QRXKLpISP1Kgg/%3Fsize%3D128/https/cdn.discordapp.com/avatars/1578760955637276775/5e9044fe5d04956e015ce4ba30397469.webp')
+      .setFooter({ text: 'IBABW Bot  •  Tier Testing' })
       .setTimestamp();
     await interaction.channel.send({ embeds: [resultEmbed], allowedMentions: { users: [testee.id, interaction.user.id] } });
     await addLog(client, interaction.guildId, state, 'tier-result', interaction.user.id, {
