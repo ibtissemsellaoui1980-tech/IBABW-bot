@@ -241,7 +241,7 @@ async function createTicket(interaction, client, state, test, ign, region = null
       testId: test.id, gamemode: test.gamemode, testeeIgn: ign, ...(region ? { region } : {}), ticketChannelId: ticketChannel.id
     });
     await ticketChannel.send({
-      content: `<@${test.hostId}> <@${interaction.user.id}> please wait for the tester.\\n\\n**In-game name:** ${ign}${region ? `\\n**Region:** ${region}` : ''}`,
+      content: `<@${test.hostId}> <@${interaction.user.id}> please wait for the tester.\n\n**In-game name:** ${ign}${region ? `\n**Region:** ${region}` : ''}`,
       allowedMentions: { users: [test.hostId, interaction.user.id] },
       components: [new ActionRowBuilder().addComponents(
         new ButtonBuilder().setCustomId(`ticket:close:${ticketChannel.id}`).setLabel('Lock Ticket').setStyle(ButtonStyle.Secondary),
