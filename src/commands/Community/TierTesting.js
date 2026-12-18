@@ -241,7 +241,7 @@ async function createTicket(interaction, client, state, test, ign, region = null
       testId: test.id, gamemode: test.gamemode, testeeIgn: ign, ...(region ? { region } : {}), ticketChannelId: ticketChannel.id
     });
     await ticketChannel.send({
-      content: `<@${test.hostId}> <@${interaction.user.id}> please wait for the tester.\n\n**In-game name:** ${ign}\n**Region:** ${region}`,
+      content: `<@${test.hostId}> <@${interaction.user.id}> please wait for the tester.\\n\\n**In-game name:** ${ign}${region ? `\\n**Region:** ${region}` : ''}`,
       allowedMentions: { users: [test.hostId, interaction.user.id] },
       components: [new ActionRowBuilder().addComponents(
         new ButtonBuilder().setCustomId(`ticket:close:${ticketChannel.id}`).setLabel('Lock Ticket').setStyle(ButtonStyle.Secondary),
@@ -371,7 +371,7 @@ async function execute(interaction, _guildConfig, client) {
         { name: '🧑‍⚖️  Tester', value: `<@${interaction.user.id}>`, inline: true },
         { name: '🎮  Gamemode', value: `**${gamemode}**`, inline: true },
         { name: '🏅  Tier', value: `**${tier}**`, inline: true },
-        { name: '📊  Score', value: `**${score.replace(/\\s+/g, '')}**`, inline: true },
+        { name: '📊  Score', value: `**${score.replace(/\s+/g, '')}**`, inline: true },
         { name: '👤  Testee', value: `<@${testee.id}>`, inline: true },
         { name: '💬  Comment', value: comment.slice(0, 1024) }
       )
