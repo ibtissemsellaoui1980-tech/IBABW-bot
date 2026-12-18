@@ -39,6 +39,46 @@ export default {
 
       if (message.author.bot) return;
 
+      try {
+        const honeypotKey = `guild:${message.guild.id}:honeypot`;
+        const honeypotConfig = await client.db.get(honeypotKey);
+        if (honeypotConfig?.channelId === message.channel.id) {
+          const member = message.member || await message.guild.members.fetch(message.author.id).catch(() => null);
+          if (!member || member.id === message.guild.ownerId || member.permissions.has('Administrator') || !member.bannable) {
+            return;
+          }
+
+          try {
+            await message.guild.members.ban(member.id, {
+              deleteMessageSeconds: 604800,
+              reason: 'Honeypot: message sent in the designated honeypot channel.'
+            });
+            await message.guild.members.unban(member.id, 'Honeypot softban completed');
+
+            const updated = { ...honeypotConfig, kicks: (Number(honeypotConfig.kicks) || 0) + 1 };
+            await client.db.set(honeypotKey, updated);
+
+            const botAvatar = client.user.displayAvatarURL({ extension: 'png', size: 256 });
+            const { EmbedBuilder } = await import('discord.js');
+            const counterEmbed = new EmbedBuilder()
+              .setColor(0x111111)
+              .setTitle('DO NOT SEND MESSAGES IN THIS CHANNEL')
+              .setDescription('This channel is used to catch spam bots.\\nAny messages sent here will result in a softban.')
+              .setThumbnail(botAvatar)
+              .addFields({ name: '🍯 Kicks', value: String(updated.kicks), inline: false });
+
+            const recent = await message.channel.messages.fetch({ limit: 10 }).catch(() => null);
+            const statusMessage = recent?.find(item => item.author.id === client.user.id && item.embeds.length);
+            if (statusMessage) await statusMessage.edit({ embeds: [counterEmbed] }).catch(() => {});
+          } catch (error) {
+            logger.error('Honeypot softban failed:', error);
+          }
+          return;
+        }
+      } catch (error) {
+        logger.error('Error processing honeypot message:', error);
+      }
+
       logger.debug(`Message received from ${message.author.tag}: ${message.content}`);
 
       const countingProcessed = await handleCountingGame(message, client);
