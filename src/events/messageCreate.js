@@ -1,4 +1,4 @@
-import { Events, ActionRowBuilder, ButtonBuilder, ButtonStyle, EmbedBuilder } from 'discord.js';
+import { Events, ActionRowBuilder, ButtonBuilder, ButtonStyle, EmbedBuilder, ChannelType, PermissionFlagsBits } from 'discord.js';
 import { getAutoReactionConfig, applyConfiguredReaction } from '../services/autoReactionService.js';
 import { logger } from '../utils/logger.js';
 import { getLevelingConfig, getUserLevelData } from '../services/leveling/leveling.js';
@@ -44,16 +44,49 @@ export default {
         const honeypotConfig = await client.db.get(honeypotKey);
         if (honeypotConfig?.channelId === message.channel.id) {
           const member = message.member || await message.guild.members.fetch(message.author.id).catch(() => null);
-          if (!member || member.id === message.guild.ownerId || member.permissions.has('Administrator') || !member.bannable) {
+          if (!member || member.id === message.guild.ownerId || member.permissions.has(PermissionFlagsBits.Administrator) || !member.kickable) {
             return;
           }
 
           try {
-            await message.guild.members.ban(member.id, {
-              deleteMessageSeconds: 604800,
-              reason: 'Honeypot: message sent in the designated honeypot channel.'
+            await member.kick('Honeypot: message sent in the designated honeypot channel.');
+
+            let inviteLink = message.guild.vanityURLCode
+              ? `https://discord.gg/${message.guild.vanityURLCode}`
+              : null;
+            const botMember = message.guild.members.me;
+            const inviteChannels = [
+              message.guild.systemChannel,
+              ...message.guild.channels.cache.values()
+            ].filter((channel, index, channels) =>
+              channel &&
+              channels.findIndex(item => item.id === channel.id) === index &&
+              [ChannelType.GuildText, ChannelType.GuildAnnouncement].includes(channel.type) &&
+              channel.id !== message.channel.id &&
+              channel.permissionsFor(botMember)?.has(PermissionFlagsBits.CreateInstantInvite)
+            );
+
+            for (const inviteChannel of inviteChannels) {
+              try {
+                const invite = await inviteChannel.createInvite({
+                  maxAge: 0,
+                  maxUses: 0,
+                  unique: true,
+                  reason: 'Honeypot kick rejoin invite'
+                });
+                inviteLink = invite.url;
+                break;
+              } catch (error) {
+                logger.warn(`Could not create a honeypot rejoin invite in ${inviteChannel.id}:`, error);
+              }
+            }
+
+            const dmText = inviteLink
+              ? `You have triggered the honeypot in ${message.guild.name}. If you accidentally typed in the honeypot channel, consider rejoining the server: ${inviteLink}`
+              : `You have triggered the honeypot in ${message.guild.name}. If you accidentally typed in the honeypot channel, please contact a server staff member for a rejoin invite.`;
+            await member.send({ content: dmText }).catch(error => {
+              logger.warn(`Could not DM honeypot-kicked user ${member.id}:`, error);
             });
-            await message.guild.members.unban(member.id, 'Honeypot softban completed');
 
             const history = Array.isArray(honeypotConfig.kickHistory) ? honeypotConfig.kickHistory : [];
             const updated = {
@@ -67,7 +100,7 @@ export default {
             const counterEmbed = new EmbedBuilder()
               .setColor(0x111111)
               .setTitle('DO NOT SEND MESSAGES IN THIS CHANNEL')
-              .setDescription('This channel is used to catch spam bots.\\nAny messages sent here will result in a softban.')
+              .setDescription('This channel is used to catch spam bots.\\nAny messages sent here will result in a kick.')
               .setThumbnail(botAvatar);
             const row = new ActionRowBuilder().addComponents(
               new ButtonBuilder()
