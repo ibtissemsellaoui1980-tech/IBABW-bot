@@ -221,7 +221,25 @@ class TitanBot extends Client {
           if (!previous || Date.parse(record.updatedAt || 0) >= Date.parse(previous.updatedAt || 0)) latest.set(key, record);
         }
         const results = [...latest.values()].sort((a, b) => a.gamemode.localeCompare(b.gamemode) || a.player.localeCompare(b.player));
-        return res.set('Cache-Control', 'public, max-age=15').json({ guildId, totalResults: logs.filter(entry => entry?.type === 'tier-result' && String(entry.guildId) === guildId).length, players: new Set(results.map(entry => entry.playerId)).size, results });
+        const guild = this.guilds.cache.get(guildId);
+        const enrichedResults = await Promise.all(results.map(async record => {
+          let member = guild?.members.cache.get(record.playerId);
+          if (!member && guild) {
+            try {
+              member = await guild.members.fetch(record.playerId);
+            } catch {
+              member = null;
+            }
+          }
+          return {
+            ...record,
+            player: member?.displayName || record.player,
+            displayName: member?.displayName || record.player,
+            username: member?.user.username || record.player,
+            avatarUrl: member?.displayAvatarURL({ size: 128 }) || null
+          };
+        }));
+        return res.set('Cache-Control', 'public, max-age=15').json({ guildId, totalResults: logs.filter(entry => entry?.type === 'tier-result' && String(entry.guildId) === guildId).length, players: new Set(results.map(entry => entry.playerId)).size, results: enrichedResults });
       } catch (error) {
         logger.error('Could not load public IBABW tier rankings:', error);
         return res.status(500).json({ error: 'Could not load tier rankings.' });
