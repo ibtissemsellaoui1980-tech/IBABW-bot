@@ -105,7 +105,11 @@ export async function loadCommands(client) {
             }
             
         } catch (error) {
-            logger.error(`Error loading command from ${filePath}:`, error);
+            // Include the module stack so Node's "Invalid or unexpected token"
+            // errors identify the exact source file and line in host logs.
+            logger.error(
+                `Error loading command from ${filePath}: ${error?.stack || error?.message || String(error)}`
+            );
         }
     }
     
