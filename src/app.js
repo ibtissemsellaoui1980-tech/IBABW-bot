@@ -307,6 +307,38 @@ class TitanBot extends Client {
       return res.json({ token: sessionToken, user: entry.profile });
     });
 
+    app.post('/auth/owner-login', async (req, res) => {
+      const configuredCode = String(process.env.OWNER_ACCESS_CODE || '');
+      const suppliedCode = String(req.body?.code || '');
+      if (configuredCode.length < 32 || suppliedCode.length !== configuredCode.length) {
+        return res.status(401).json({ error: 'Owner access is not configured or the code is incorrect.' });
+      }
+      const suppliedBuffer = Buffer.from(suppliedCode);
+      const configuredBuffer = Buffer.from(configuredCode);
+      if (suppliedBuffer.length !== configuredBuffer.length || !crypto.timingSafeEqual(suppliedBuffer, configuredBuffer)) {
+        return res.status(401).json({ error: 'Incorrect owner access code.' });
+      }
+      const ownerId = '1480595747366768790';
+      let profile = { id: ownerId, username: 'D4rk', displayName: 'D4rk', avatarUrl: null, bannerUrl: null, joinedServer: true, ownerAccess: true };
+      try {
+        const owner = await this.users.fetch(ownerId);
+        profile = {
+          id: owner.id,
+          username: owner.username,
+          displayName: owner.globalName || owner.username,
+          avatarUrl: makeCdnUrl(owner.id, owner.avatar, 'avatars', 256),
+          bannerUrl: makeCdnUrl(owner.id, owner.banner, 'banners', 1024),
+          joinedServer: true,
+          ownerAccess: true
+        };
+      } catch (error) {
+        logger.warn('Could not fetch owner Discord profile for owner login:', error.message);
+      }
+      const sessionToken = crypto.randomBytes(32).toString('hex');
+      webSessions.set(sessionToken, { profile, expiresAt: Date.now() + authTtl });
+      return res.json({ token: sessionToken, user: profile });
+    });
+
     app.get('/auth/me', (req, res) => {
       const token = String(req.headers.authorization || '').replace(/^Bearer\s+/i, '');
       const session = webSessions.get(token);
