@@ -183,27 +183,33 @@ class TitanBot extends Client {
         return res.status(503).send('Discord OAuth is not configured on the IBABW API.');
       }
       const state = crypto.randomBytes(32).toString('hex');
-      oauthStates.set(state, Date.now() + 10 * 60 * 1000);
-      for (const [key, expiry] of oauthStates) if (expiry < Date.now()) oauthStates.delete(key);
+      const forceConsent = String(req.query.prompt || '').toLowerCase() === 'consent';
+      oauthStates.set(state, { expiresAt: Date.now() + 10 * 60 * 1000, forceConsent });
+      for (const [key, value] of oauthStates) if (value.expiresAt < Date.now()) oauthStates.delete(key);
       const params = new URLSearchParams({
         client_id: oauthClientId,
         response_type: 'code',
         redirect_uri: oauthRedirectUri,
         scope: 'identify guilds.join',
         state,
-        prompt: 'consent'
+        prompt: forceConsent ? 'consent' : 'none'
       });
       return res.redirect('https://discord.com/oauth2/authorize?' + params.toString());
     });
 
     app.get('/auth/discord/callback', async (req, res) => {
       const state = String(req.query.state || '');
-      const stateExpiry = oauthStates.get(state);
+      const stateData = oauthStates.get(state);
       oauthStates.delete(state);
-      if (!state || !stateExpiry || stateExpiry < Date.now()) {
+      if (!state || !stateData || stateData.expiresAt < Date.now()) {
         return res.status(400).send('Discord authorization expired or could not be verified. Please return to the IBABW website and try again.');
       }
-      if (req.query.error) return res.redirect(frontendUrl + '/?auth_error=discord_denied');
+      if (req.query.error) {
+        if (!stateData.forceConsent && String(req.query.error) !== 'access_denied') {
+          return res.redirect(frontendUrl + '/?auth_retry=consent');
+        }
+        return res.redirect(frontendUrl + '/?auth_error=discord_denied');
+      }
       const code = String(req.query.code || '');
       if (!code || !frontendUrl) return res.status(400).send('Discord OAuth callback is missing required configuration.');
       try {
