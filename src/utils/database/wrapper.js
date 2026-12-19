@@ -19,6 +19,25 @@ class DatabaseWrapper {
             return;
         }
 
+        const postgresConfigured = Boolean(
+            (process.env.POSTGRES_URL || process.env.DATABASE_URL || process.env.POSTGRES_HOST || '').trim()
+        );
+
+        if (!postgresConfigured) {
+            logger.warn('PostgreSQL connection skipped: no POSTGRES_URL, DATABASE_URL, or POSTGRES_HOST is configured.');
+            const dataFile = path.resolve(
+                process.env.DATA_FILE || path.join(process.env.DATA_DIR || 'data', 'bot-data.json')
+            );
+            this.db = await new FileStorage(dataFile).initialize();
+            this.useFallback = true;
+            this.connectionType = 'file';
+            this.degradedReason = 'POSTGRES_NOT_CONFIGURED';
+            logger.warn(`Using persistent file storage: ${dataFile}. Mount a persistent disk at DATA_DIR (or set DATA_FILE) to retain data across host redeploys.`);
+            this.initialized = true;
+            this.degradedModeWarningShown = true;
+            return;
+        }
+
         try {
             logger.info('Attempting to connect to PostgreSQL...');
             const pgConnected = await pgDb.connect();
