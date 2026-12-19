@@ -115,29 +115,40 @@ class TitanBot extends Client {
     const configuredPort = Number(this.config.api?.port || process.env.PORT || 3000);
     const maxPortRetryAttempts = Number(process.env.PORT_RETRY_ATTEMPTS || 5);
     const host = process.env.WEB_HOST || '0.0.0.0';
-    const corsOrigin = this.config.api?.cors?.origin || '*';
-    
-    app.use(express.json({ limit: '16kb' }));
+    const configuredCors = this.config.api?.cors?.origin ?? '*';
+    const allowedOrigins = (Array.isArray(configuredCors) ? configuredCors : [configuredCors])
+      .flatMap(value => String(value || '').split(','))
+      .map(value => value.trim().replace(/\/$/, ''))
+      .filter(Boolean);
+    const frontendOrigin = String(process.env.FRONTEND_URL || '').trim().replace(/\/$/, '');
+
     app.use((req, res, next) => {
-      const allowedOrigins = Array.isArray(corsOrigin) ? corsOrigin : [corsOrigin];
-      const origin = req.headers.origin;
-      
-      const frontendOrigin = String(process.env.FRONTEND_URL || '').replace(/\/$/, '');
-      if (frontendOrigin && origin === frontendOrigin) {
-        res.header('Access-Control-Allow-Origin', origin);
-        res.header('Access-Control-Allow-Credentials', 'true');
-      } else if (allowedOrigins.includes('*') || allowedOrigins.includes(origin)) {
-        res.header('Access-Control-Allow-Origin', origin || '*');
+      const requestOrigin = String(req.headers.origin || '').trim().replace(/\/$/, '');
+      const originAllowed = !requestOrigin
+        || allowedOrigins.includes('*')
+        || allowedOrigins.includes(requestOrigin)
+        || (frontendOrigin && requestOrigin === frontendOrigin);
+
+      res.vary('Origin');
+      if (originAllowed) {
+        res.setHeader('Access-Control-Allow-Origin', requestOrigin || '*');
+        res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
+        res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
+        res.setHeader('Access-Control-Max-Age', '86400');
       }
-      res.header('Vary', 'Origin');
-      res.header('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
-      res.header('Access-Control-Allow-Headers', 'Content-Type, Authorization');
-      
+
       if (req.method === 'OPTIONS') {
-        return res.sendStatus(200);
+        return originAllowed
+          ? res.sendStatus(204)
+          : res.status(403).json({ error: 'This website origin is not allowed by the IBABW API. Check FRONTEND_URL or CORS_ORIGIN.' });
+      }
+      if (requestOrigin && !originAllowed) {
+        return res.status(403).json({ error: 'This website origin is not allowed by the IBABW API. Check FRONTEND_URL or CORS_ORIGIN.' });
       }
       next();
     });
+
+    app.use(express.json({ limit: '16kb' }));
 
     const requestCounts = new Map();
     const windowMs = this.config.api?.rateLimit?.windowMs || 60000;
