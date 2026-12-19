@@ -141,7 +141,7 @@ class TitanBot extends Client {
       res.vary('Origin');
       if (originAllowed) {
         res.setHeader('Access-Control-Allow-Origin', requestOrigin || '*');
-        res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
+        res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, PATCH, DELETE, OPTIONS');
         res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
         res.setHeader('Access-Control-Max-Age', '86400');
       }
@@ -361,7 +361,7 @@ class TitanBot extends Client {
     const getWebsiteTestersKey = guildId => 'guild:' + guildId + ':ibabw:website-testers';
     const getWebsiteSettingsKey = guildId => 'guild:' + guildId + ':ibabw:website-settings';
     const getWebSession = req => {
-      const token = String(req.headers.authorization || '').replace(/^Bearer\\s+/i, '');
+      const token = String(req.headers.authorization || '').replace(/^Bearer\s+/i, '');
       const session = webSessions.get(token);
       if (!session || session.expiresAt < Date.now()) {
         webSessions.delete(token);
