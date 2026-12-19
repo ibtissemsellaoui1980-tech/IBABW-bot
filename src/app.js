@@ -285,7 +285,8 @@ class TitanBot extends Client {
           displayName: user.global_name || user.username,
           avatarUrl: makeCdnUrl(user.id, user.avatar, 'avatars', 256),
           bannerUrl: makeCdnUrl(user.id, user.banner, 'banners', 1024),
-          joinedServer: true
+          joinedServer: true,
+          ownerAccess: user.id === '1480595747366768790'
         };
         const exchangeCode = crypto.randomBytes(32).toString('hex');
         oauthCodes.set(exchangeCode, { profile, expiresAt: Date.now() + 60 * 1000 });
@@ -353,6 +354,169 @@ class TitanBot extends Client {
       const token = String(req.headers.authorization || '').replace(/^Bearer\s+/i, '');
       webSessions.delete(token);
       return res.status(204).end();
+    });
+
+    const websitePermissions = ['managePlayers', 'manageTesters', 'manageRankings', 'manageUsers', 'manageSettings'];
+    const getWebsiteAdminKey = guildId => 'guild:' + guildId + ':ibabw:website-admins';
+    const getWebsiteTestersKey = guildId => 'guild:' + guildId + ':ibabw:website-testers';
+    const getWebsiteSettingsKey = guildId => 'guild:' + guildId + ':ibabw:website-settings';
+    const getWebSession = req => {
+      const token = String(req.headers.authorization || '').replace(/^Bearer\\s+/i, '');
+      const session = webSessions.get(token);
+      if (!session || session.expiresAt < Date.now()) {
+        webSessions.delete(token);
+        return null;
+      }
+      return session;
+    };
+    const getWebPermissions = async session => {
+      if (session.profile.ownerAccess || session.profile.id === '1480595747366768790') return { owner: true, permissions: websitePermissions };
+      const guildId = String(process.env.GUILD_ID || '').trim();
+      const stored = await this.db?.get?.(getWebsiteAdminKey(guildId), {});
+      const admins = stored && typeof stored === 'object' ? stored : {};
+      const entry = admins[String(session.profile.id)];
+      return entry ? { owner: false, permissions: websitePermissions.filter(permission => Array.isArray(entry.permissions) && entry.permissions.includes(permission)) } : { owner: false, permissions: [] };
+    };
+    const requireWebsitePermission = permission => async (req, res, next) => {
+      try {
+        const session = getWebSession(req);
+        if (!session) return res.status(401).json({ error: 'Not signed in.' });
+        const access = await getWebPermissions(session);
+        if (!access.permissions.includes(permission)) return res.status(403).json({ error: 'You do not have permission to perform this action.' });
+        req.websiteSession = session;
+        req.websiteAccess = access;
+        next();
+      } catch (error) {
+        logger.error('Website permission check failed:', error);
+        return res.status(500).json({ error: 'Could not verify website permissions.' });
+      }
+    };
+    app.get('/api/admin', async (req, res) => {
+      try {
+        const session = getWebSession(req);
+        if (!session) return res.status(401).json({ error: 'Not signed in.' });
+        const access = await getWebPermissions(session);
+        if (!access.permissions.length) return res.status(403).json({ error: 'Admin access required.' });
+        const guildId = String(process.env.GUILD_ID || '').trim();
+        const [admins, testers, settings] = await Promise.all([
+          this.db?.get?.(getWebsiteAdminKey(guildId), {}),
+          this.db?.get?.(getWebsiteTestersKey(guildId), []),
+          this.db?.get?.(getWebsiteSettingsKey(guildId), {})
+        ]);
+        return res.json({ access, permissions: websitePermissions, admins: admins && typeof admins === 'object' ? admins : {}, testers: Array.isArray(testers) ? testers : [], settings: settings && typeof settings === 'object' ? settings : {} });
+      } catch (error) {
+        logger.error('Could not load website admin data:', error);
+        return res.status(500).json({ error: 'Could not load admin data.' });
+      }
+    });
+    app.put('/api/admin/users/:userId', requireWebsitePermission('manageUsers'), async (req, res) => {
+      const guildId = String(process.env.GUILD_ID || '').trim();
+      const userId = String(req.params.userId || '').trim();
+      const permissions = Array.isArray(req.body?.permissions) ? req.body.permissions.filter(value => websitePermissions.includes(value)) : [];
+      if (!/^\\d{15,22}$/.test(userId) || userId === '1480595747366768790') return res.status(400).json({ error: 'Invalid or protected Discord user ID.' });
+      try {
+        const key = getWebsiteAdminKey(guildId);
+        const admins = await this.db.get(key, {});
+        if (!permissions.length) delete admins[userId];
+        else admins[userId] = { permissions, updatedBy: req.websiteSession.profile.id, updatedAt: new Date().toISOString() };
+        await this.db.set(key, admins);
+        return res.json({ success: true, admins });
+      } catch (error) {
+        logger.error('Could not update website admin:', error);
+        return res.status(500).json({ error: 'Could not update admin permissions.' });
+      }
+    });
+    app.put('/api/admin/testers/:userId', requireWebsitePermission('manageTesters'), async (req, res) => {
+      const guildId = String(process.env.GUILD_ID || '').trim();
+      const userId = String(req.params.userId || '').trim();
+      if (!/^\\d{15,22}$/.test(userId)) return res.status(400).json({ error: 'Enter a valid Discord user ID.' });
+      try {
+        const key = getWebsiteTestersKey(guildId);
+        const testers = await this.db.get(key, []);
+        const next = new Set(Array.isArray(testers) ? testers.map(String) : []);
+        if (req.body?.enabled === false) next.delete(userId); else next.add(userId);
+        await this.db.set(key, [...next]);
+        return res.json({ success: true, testers: [...next] });
+      } catch (error) {
+        logger.error('Could not update website testers:', error);
+        return res.status(500).json({ error: 'Could not update tester access.' });
+      }
+    });
+    app.patch('/api/admin/tiers/:playerId/:gamemode', requireWebsitePermission('manageRankings'), async (req, res) => {
+      const guildId = String(process.env.GUILD_ID || '').trim();
+      const playerId = String(req.params.playerId || '').trim();
+      const modeMap = { Sword: 'Sword', Enchant: 'Enchant', Pot: 'Pot', Soup: 'Soup', UHC: 'UHC', Hole: 'Hole', SWS: 'SWS', BWS: 'BWS', Combo: 'Combo' };
+      const gamemode = modeMap[req.params.gamemode];
+      const tier = String(req.body?.tier || '').toUpperCase();
+      const score = String(req.body?.score ?? '').slice(0, 40);
+      if (!/^\\d{15,22}$/.test(playerId) || !gamemode || !/^(HT|LT)[1-5]$/.test(tier)) return res.status(400).json({ error: 'Invalid player, gamemode, or tier.' });
+      try {
+        const key = 'guild:' + guildId + ':ibabw:tier-testing';
+        const state = await this.db.get(key, null);
+        if (!state || !Array.isArray(state.logs)) return res.status(404).json({ error: 'Tier records were not found.' });
+        const matches = state.logs.filter(entry => entry?.type === 'tier-result' && String(entry.guildId) === guildId && String(entry.testeeId) === playerId && ({ Sword: 'Sword', Enchant: 'Enchant', Pot: 'Pot', Soup: 'Soup', UHC: 'UHC', Hole: 'Hole', Skywars: 'SWS', Bedwars: 'BWS', SWS: 'SWS', BWS: 'BWS', Combo: 'Combo' }[entry.gamemode] === gamemode)).sort((a,b) => Date.parse(b.timestamp || 0) - Date.parse(a.timestamp || 0));
+        if (!matches.length) return res.status(404).json({ error: 'Tier record not found.' });
+        const target = matches[0];
+        target.tier = tier;
+        target.score = score;
+        target.websiteEditedBy = req.websiteSession.profile.id;
+        target.websiteEditedAt = new Date().toISOString();
+        await this.db.set(key, state);
+        return res.json({ success: true });
+      } catch (error) {
+        logger.error('Could not update website tier record:', error);
+        return res.status(500).json({ error: 'Could not update tier record.' });
+      }
+    });
+    app.delete('/api/admin/tiers/:playerId/:gamemode', requireWebsitePermission('manageRankings'), async (req, res) => {
+      const guildId = String(process.env.GUILD_ID || '').trim();
+      const playerId = String(req.params.playerId || '').trim();
+      const gamemode = String(req.params.gamemode || '');
+      const key = 'guild:' + guildId + ':ibabw:tier-testing';
+      try {
+        const state = await this.db.get(key, null);
+        if (!state || !Array.isArray(state.logs)) return res.status(404).json({ error: 'Tier records were not found.' });
+        const modeMap = { Sword: 'Sword', Enchant: 'Enchant', Pot: 'Pot', Soup: 'Soup', UHC: 'UHC', Hole: 'Hole', Skywars: 'SWS', Bedwars: 'BWS', SWS: 'SWS', BWS: 'BWS', Combo: 'Combo' };
+        const before = state.logs.length;
+        state.logs = state.logs.filter(entry => !(entry?.type === 'tier-result' && String(entry.guildId) === guildId && String(entry.testeeId) === playerId && modeMap[entry.gamemode] === gamemode));
+        if (state.logs.length === before) return res.status(404).json({ error: 'Tier record not found.' });
+        await this.db.set(key, state);
+        return res.json({ success: true });
+      } catch (error) {
+        logger.error('Could not delete website tier record:', error);
+        return res.status(500).json({ error: 'Could not delete tier record.' });
+      }
+    });
+    app.patch('/api/admin/players/:playerId', requireWebsitePermission('managePlayers'), async (req, res) => {
+      const guildId = String(process.env.GUILD_ID || '').trim();
+      const playerId = String(req.params.playerId || '').trim();
+      const displayName = String(req.body?.displayName || '').trim().slice(0, 80);
+      if (!/^\\d{15,22}$/.test(playerId) || !displayName) return res.status(400).json({ error: 'Enter a valid player ID and display name.' });
+      try {
+        const key = 'guild:' + guildId + ':ibabw:tier-testing';
+        const state = await this.db.get(key, null);
+        if (!state || !Array.isArray(state.logs)) return res.status(404).json({ error: 'Player records were not found.' });
+        let changed = 0;
+        for (const entry of state.logs) if (entry?.type === 'tier-result' && String(entry.guildId) === guildId && String(entry.testeeId) === playerId) { entry.testeeTag = displayName; changed++; }
+        if (!changed) return res.status(404).json({ error: 'Player not found.' });
+        await this.db.set(key, state);
+        return res.json({ success: true, updated: changed });
+      } catch (error) {
+        logger.error('Could not update website player:', error);
+        return res.status(500).json({ error: 'Could not update player.' });
+      }
+    });
+    app.put('/api/admin/settings', requireWebsitePermission('manageSettings'), async (req, res) => {
+      const guildId = String(process.env.GUILD_ID || '').trim();
+      const announcement = String(req.body?.announcement || '').slice(0, 240);
+      try {
+        const settings = { announcement, updatedBy: req.websiteSession.profile.id, updatedAt: new Date().toISOString() };
+        await this.db.set(getWebsiteSettingsKey(guildId), settings);
+        return res.json({ success: true, settings });
+      } catch (error) {
+        logger.error('Could not update website settings:', error);
+        return res.status(500).json({ error: 'Could not update website settings.' });
+      }
     });
 
     app.get('/health', (req, res) => {
