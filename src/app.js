@@ -310,7 +310,7 @@ class TitanBot extends Client {
     app.post('/auth/owner-login', async (req, res) => {
       const configuredCode = String(process.env.OWNER_ACCESS_CODE || '');
       const suppliedCode = String(req.body?.code || '');
-      if (configuredCode.length < 12 || suppliedCode.length !== configuredCode.length) {
+      if (configuredCode.length < 9 || suppliedCode.length !== configuredCode.length) {
         return res.status(401).json({ error: 'Owner access is not configured or the code is incorrect.' });
       }
       const suppliedBuffer = Buffer.from(suppliedCode);
