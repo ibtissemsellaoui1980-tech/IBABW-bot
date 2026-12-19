@@ -3,6 +3,8 @@ import path from "path";
 import botConfig, { validateConfig } from "./bot.js";
 import { shopConfig as shop } from "./shop/index.js";
 import { pgConfig } from "./database/postgres.js";
+
+const configuredCorsOrigins = String(process.env.CORS_ORIGIN || "").split(",").map(origin => origin.trim().replace(/\/$/, "")).filter(Boolean);
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
@@ -60,7 +62,7 @@ const appConfig = {
   api: {
     port: process.env.PORT || 3000,
     cors: {
-      origin: process.env.CORS_ORIGIN?.split(",") || "*",
+      origin: configuredCorsOrigins.length ? configuredCorsOrigins : "*",
       methods: ["GET", "POST", "PUT", "DELETE", "OPTIONS"],
       allowedHeaders: ["Content-Type", "Authorization"],
     },
