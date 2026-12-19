@@ -367,7 +367,7 @@ async function execute(interaction, _guildConfig, client) {
     if (targetRole.position >= interaction.guild.members.me.roles.highest.position) return interaction.editReply({ content: 'Move the tier role below the bot’s highest role first.' });
     const member = await interaction.guild.members.fetch(testee.id);
     const oldRoles = interaction.guild.roles.cache.filter(r => r.name.startsWith(`${gamemode} `) && r.id !== targetRole.id && member.roles.cache.has(r.id));
-    if (oldRoles.size) await member.roles.remove(oldRoles, 'Updated tier-test result');
+    if (oldRoles.size) await member.roles.remove([...oldRoles.keys()], 'Updated tier-test result');
     if (!member.roles.cache.has(targetRole.id)) await member.roles.add(targetRole, 'Tier-test result');
     const resultEmbed = new EmbedBuilder()
       .setColor(0xFFD400)
