@@ -116,11 +116,20 @@ class TitanBot extends Client {
     const maxPortRetryAttempts = Number(process.env.PORT_RETRY_ATTEMPTS || 5);
     const host = process.env.WEB_HOST || '0.0.0.0';
     const configuredCors = this.config.api?.cors?.origin ?? '*';
-    const allowedOrigins = (Array.isArray(configuredCors) ? configuredCors : [configuredCors])
-      .flatMap(value => String(value || '').split(','))
-      .map(value => value.trim().replace(/\/$/, ''))
-      .filter(Boolean);
-    const frontendOrigin = String(process.env.FRONTEND_URL || '').trim().replace(/\/$/, '');
+    const knownFrontendOrigins = [
+      'https://ibabw-tierz.vercel.app',
+      'https://ibabw-tierz-website.vercel.app',
+      'https://ibabw-tierz-ibabw.vercel.app',
+      'https://ibabw-tierz-git-main-ibabw.vercel.app'
+    ];
+    const allowedOrigins = [...new Set([
+      ...(Array.isArray(configuredCors) ? configuredCors : [configuredCors])
+        .flatMap(value => String(value || '').split(','))
+        .map(value => value.trim().replace(/\/$/, ''))
+        .filter(Boolean),
+      ...knownFrontendOrigins
+    ])];
+    const frontendOrigin = String(process.env.FRONTEND_URL || 'https://ibabw-tierz.vercel.app').trim().replace(/\/$/, '');
 
     app.use((req, res, next) => {
       const requestOrigin = String(req.headers.origin || '').trim().replace(/\/$/, '');
@@ -178,7 +187,15 @@ class TitanBot extends Client {
     const oauthStates = new Map();
     const oauthCodes = new Map();
     const webSessions = new Map();
-    const frontendUrl = String(process.env.FRONTEND_URL || '').replace(/\/$/, '');
+    const frontendUrl = String(process.env.FRONTEND_URL || 'https://ibabw-tierz.vercel.app').trim().replace(/\/$/, '');
+    const trustedFrontendOrigins = new Set([
+      frontendUrl,
+      'https://ibabw-tierz.vercel.app',
+      'https://ibabw-tierz-website.vercel.app',
+      'https://ibabw-tierz-ibabw.vercel.app',
+      'https://ibabw-tierz-git-main-ibabw.vercel.app',
+      ...allowedOrigins.filter(origin => origin !== '*')
+    ]);
     const oauthClientId = String(process.env.DISCORD_CLIENT_ID || this.config.bot.clientId || '').trim();
     const oauthClientSecret = String(process.env.DISCORD_CLIENT_SECRET || '').trim();
     const oauthRedirectUri = String(process.env.DISCORD_REDIRECT_URI || '').trim();
@@ -195,7 +212,9 @@ class TitanBot extends Client {
       }
       const state = crypto.randomBytes(32).toString('hex');
       const forceConsent = String(req.query.prompt || '').toLowerCase() === 'consent';
-      oauthStates.set(state, { expiresAt: Date.now() + 10 * 60 * 1000, forceConsent });
+      const requestedReturnUrl = String(req.query.return_to || '').trim().replace(/\/$/, '');
+      const returnUrl = trustedFrontendOrigins.has(requestedReturnUrl) ? requestedReturnUrl : frontendUrl;
+      oauthStates.set(state, { expiresAt: Date.now() + 10 * 60 * 1000, forceConsent, returnUrl });
       for (const [key, value] of oauthStates) if (value.expiresAt < Date.now()) oauthStates.delete(key);
       const params = new URLSearchParams({
         client_id: oauthClientId,
@@ -215,14 +234,15 @@ class TitanBot extends Client {
       if (!state || !stateData || stateData.expiresAt < Date.now()) {
         return res.status(400).send('Discord authorization expired or could not be verified. Please return to the IBABW website and try again.');
       }
+      const callbackFrontendUrl = stateData.returnUrl || frontendUrl;
       if (req.query.error) {
         if (!stateData.forceConsent && String(req.query.error) !== 'access_denied') {
-          return res.redirect(frontendUrl + '/?auth_retry=consent');
+          return res.redirect(callbackFrontendUrl + '/?auth_retry=consent');
         }
-        return res.redirect(frontendUrl + '/?auth_error=discord_denied');
+        return res.redirect(callbackFrontendUrl + '/?auth_error=discord_denied');
       }
       const code = String(req.query.code || '');
-      if (!code || !frontendUrl) return res.status(400).send('Discord OAuth callback is missing required configuration.');
+      if (!code || !callbackFrontendUrl) return res.status(400).send('Discord OAuth callback is missing required configuration.');
       try {
         const tokenResponse = await fetch('https://discord.com/api/v10/oauth2/token', {
           method: 'POST',
@@ -270,10 +290,10 @@ class TitanBot extends Client {
         const exchangeCode = crypto.randomBytes(32).toString('hex');
         oauthCodes.set(exchangeCode, { profile, expiresAt: Date.now() + 60 * 1000 });
         for (const [key, value] of oauthCodes) if (value.expiresAt < Date.now()) oauthCodes.delete(key);
-        return res.redirect(frontendUrl + '/?discord_code=' + encodeURIComponent(exchangeCode));
+        return res.redirect(callbackFrontendUrl + '/?discord_code=' + encodeURIComponent(exchangeCode));
       } catch (error) {
         logger.error('Discord OAuth callback failed:', error);
-        return res.redirect(frontendUrl + '/?auth_error=discord_setup');
+        return res.redirect(callbackFrontendUrl + '/?auth_error=discord_setup');
       }
     });
 
