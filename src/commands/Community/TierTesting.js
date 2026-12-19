@@ -388,7 +388,7 @@ async function execute(interaction, _guildConfig, client) {
       .setThumbnail(client?.user?.displayAvatarURL({ size: 128 }) || null)
       .setFooter({ text: 'IBABW  •  Tier Testing' })
       .setTimestamp();
-    await interaction.channel.send({ embeds: [resultEmbed], allowedMentions: { users: [testee.id, interaction.user.id] } });
+    await interaction.channel.send({ embeds: [resultEmbed], allowedMentions: { users: [...new Set([testee.id, interaction.user.id])] } });
     await addLog(client, interaction.guildId, state, 'tier-result', interaction.user.id, {
       testeeId: testee.id, testeeTag: testee.tag, gamemode, tier, score: score.replace(/\s+/g, ''), roleId: targetRole.id,
       roleName: targetRole.name, previousTierRoles: oldRoles.map(r => r.id), comment
