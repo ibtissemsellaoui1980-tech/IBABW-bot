@@ -122,7 +122,7 @@ class TitanBot extends Client {
       const allowedOrigins = Array.isArray(corsOrigin) ? corsOrigin : [corsOrigin];
       const origin = req.headers.origin;
       
-      const frontendOrigin = String(process.env.FRONTEND_URL || '').replace(/\\/$/, '');
+      const frontendOrigin = String(process.env.FRONTEND_URL || '').replace(/\/$/, '');
       if (frontendOrigin && origin === frontendOrigin) {
         res.header('Access-Control-Allow-Origin', origin);
         res.header('Access-Control-Allow-Credentials', 'true');
@@ -167,7 +167,7 @@ class TitanBot extends Client {
     const oauthStates = new Map();
     const oauthCodes = new Map();
     const webSessions = new Map();
-    const frontendUrl = String(process.env.FRONTEND_URL || '').replace(/\\/$/, '');
+    const frontendUrl = String(process.env.FRONTEND_URL || '').replace(/\/$/, '');
     const oauthClientId = String(process.env.DISCORD_CLIENT_ID || this.config.bot.clientId || '').trim();
     const oauthClientSecret = String(process.env.DISCORD_CLIENT_SECRET || '').trim();
     const oauthRedirectUri = String(process.env.DISCORD_REDIRECT_URI || '').trim();
@@ -271,7 +271,7 @@ class TitanBot extends Client {
     });
 
     app.get('/auth/me', (req, res) => {
-      const token = String(req.headers.authorization || '').replace(/^Bearer\\s+/i, '');
+      const token = String(req.headers.authorization || '').replace(/^Bearer\s+/i, '');
       const session = webSessions.get(token);
       if (!session || session.expiresAt < Date.now()) {
         webSessions.delete(token);
@@ -281,7 +281,7 @@ class TitanBot extends Client {
     });
 
     app.post('/auth/logout', (req, res) => {
-      const token = String(req.headers.authorization || '').replace(/^Bearer\\s+/i, '');
+      const token = String(req.headers.authorization || '').replace(/^Bearer\s+/i, '');
       webSessions.delete(token);
       return res.status(204).end();
     });
