@@ -30,7 +30,8 @@ export default {
         logger.error("Failed to set configured presence:", presenceError);
       }
 
-      await applyBotNameStyleToAllGuilds(client);\n      await applyBotProfileEffect(client);
+      await applyBotNameStyleToAllGuilds(client);
+      await applyBotProfileEffect(client);
 
       if (client.config?.features?.music) {
         initRiffyAfterReady(client);
