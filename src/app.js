@@ -410,6 +410,7 @@ class TitanBot extends Client {
       }
     });
     app.put('/api/admin/users/:userId', requireWebsitePermission('manageUsers'), async (req, res) => {
+      if (!req.websiteAccess.owner) return res.status(403).json({ error: 'Only the website owner can grant or revoke admin accounts.' });
       const guildId = String(process.env.GUILD_ID || '').trim();
       const userId = String(req.params.userId || '').trim();
       const permissions = Array.isArray(req.body?.permissions) ? req.body.permissions.filter(value => websitePermissions.includes(value)) : [];
