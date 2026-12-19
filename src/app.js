@@ -1,8 +1,9 @@
-﻿import 'dotenv/config';
+import 'dotenv/config';
 import { Client, Collection, GatewayIntentBits } from 'discord.js';
 import { REST } from '@discordjs/rest';
 import express from 'express';
 import cron from 'node-cron';
+import crypto from 'node:crypto';
 
 import config from './config/application.js';
 import { initializeDatabase } from './utils/database.js';
@@ -116,13 +117,19 @@ class TitanBot extends Client {
     const host = process.env.WEB_HOST || '0.0.0.0';
     const corsOrigin = this.config.api?.cors?.origin || '*';
     
+    app.use(express.json({ limit: '16kb' }));
     app.use((req, res, next) => {
       const allowedOrigins = Array.isArray(corsOrigin) ? corsOrigin : [corsOrigin];
       const origin = req.headers.origin;
       
-      if (allowedOrigins.includes('*') || allowedOrigins.includes(origin)) {
+      const frontendOrigin = String(process.env.FRONTEND_URL || '').replace(/\\/$/, '');
+      if (frontendOrigin && origin === frontendOrigin) {
+        res.header('Access-Control-Allow-Origin', origin);
+        res.header('Access-Control-Allow-Credentials', 'true');
+      } else if (allowedOrigins.includes('*') || allowedOrigins.includes(origin)) {
         res.header('Access-Control-Allow-Origin', origin || '*');
       }
+      res.header('Vary', 'Origin');
       res.header('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
       res.header('Access-Control-Allow-Headers', 'Content-Type, Authorization');
       
@@ -154,6 +161,129 @@ class TitanBot extends Client {
       times.push(now);
       requestCounts.set(ip, times);
       next();
+    });
+
+    // Discord OAuth2 state, one-time exchange codes, and short-lived website sessions.
+    const oauthStates = new Map();
+    const oauthCodes = new Map();
+    const webSessions = new Map();
+    const frontendUrl = String(process.env.FRONTEND_URL || '').replace(/\\/$/, '');
+    const oauthClientId = String(process.env.DISCORD_CLIENT_ID || this.config.bot.clientId || '').trim();
+    const oauthClientSecret = String(process.env.DISCORD_CLIENT_SECRET || '').trim();
+    const oauthRedirectUri = String(process.env.DISCORD_REDIRECT_URI || '').trim();
+    const authTtl = 7 * 24 * 60 * 60 * 1000;
+    const makeCdnUrl = (userId, hash, type, size = 512) => {
+      if (!hash) return null;
+      const extension = hash.startsWith('a_') ? 'gif' : 'png';
+      return `https://cdn.discordapp.com/${type}/${userId}/${hash}.${extension}?size=${size}`;
+    };
+
+    app.get('/auth/discord', (req, res) => {
+      if (!oauthClientId || !oauthClientSecret || !oauthRedirectUri) {
+        return res.status(503).send('Discord OAuth is not configured on the IBABW API.');
+      }
+      const state = crypto.randomBytes(32).toString('hex');
+      oauthStates.set(state, Date.now() + 10 * 60 * 1000);
+      for (const [key, expiry] of oauthStates) if (expiry < Date.now()) oauthStates.delete(key);
+      const params = new URLSearchParams({
+        client_id: oauthClientId,
+        response_type: 'code',
+        redirect_uri: oauthRedirectUri,
+        scope: 'identify guilds.join',
+        state,
+        prompt: 'consent'
+      });
+      return res.redirect('https://discord.com/oauth2/authorize?' + params.toString());
+    });
+
+    app.get('/auth/discord/callback', async (req, res) => {
+      const state = String(req.query.state || '');
+      const stateExpiry = oauthStates.get(state);
+      oauthStates.delete(state);
+      if (!state || !stateExpiry || stateExpiry < Date.now()) {
+        return res.status(400).send('Discord authorization expired or could not be verified. Please return to the IBABW website and try again.');
+      }
+      if (req.query.error) return res.redirect(frontendUrl + '/?auth_error=discord_denied');
+      const code = String(req.query.code || '');
+      if (!code || !frontendUrl) return res.status(400).send('Discord OAuth callback is missing required configuration.');
+      try {
+        const tokenResponse = await fetch('https://discord.com/api/v10/oauth2/token', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+          body: new URLSearchParams({
+            client_id: oauthClientId,
+            client_secret: oauthClientSecret,
+            grant_type: 'authorization_code',
+            code,
+            redirect_uri: oauthRedirectUri
+          })
+        });
+        const tokenData = await tokenResponse.json();
+        if (!tokenResponse.ok || !tokenData.access_token) throw new Error(tokenData.error_description || 'Discord token exchange failed.');
+
+        const userResponse = await fetch('https://discord.com/api/v10/users/@me', {
+          headers: { Authorization: 'Bearer ' + tokenData.access_token }
+        });
+        const user = await userResponse.json();
+        if (!userResponse.ok || !user.id) throw new Error('Could not retrieve the authorized Discord profile.');
+
+        const guildId = String(process.env.GUILD_ID || '').trim();
+        if (!guildId) throw new Error('The IBABW server ID is not configured.');
+        const joinResponse = await fetch('https://discord.com/api/v10/guilds/' + guildId + '/members/' + user.id, {
+          method: 'PUT',
+          headers: {
+            Authorization: 'Bot ' + this.config.bot.token,
+            'Content-Type': 'application/json'
+          },
+          body: JSON.stringify({ access_token: tokenData.access_token })
+        });
+        if (!joinResponse.ok && joinResponse.status !== 204) {
+          const joinError = await joinResponse.json().catch(() => ({}));
+          throw new Error(joinError.message || 'IBABW could not add this account to the Discord server.');
+        }
+
+        const profile = {
+          id: user.id,
+          username: user.username,
+          displayName: user.global_name || user.username,
+          avatarUrl: makeCdnUrl(user.id, user.avatar, 'avatars', 256),
+          bannerUrl: makeCdnUrl(user.id, user.banner, 'banners', 1024),
+          joinedServer: true
+        };
+        const exchangeCode = crypto.randomBytes(32).toString('hex');
+        oauthCodes.set(exchangeCode, { profile, expiresAt: Date.now() + 60 * 1000 });
+        for (const [key, value] of oauthCodes) if (value.expiresAt < Date.now()) oauthCodes.delete(key);
+        return res.redirect(frontendUrl + '/?discord_code=' + encodeURIComponent(exchangeCode));
+      } catch (error) {
+        logger.error('Discord OAuth callback failed:', error);
+        return res.redirect(frontendUrl + '/?auth_error=discord_setup');
+      }
+    });
+
+    app.post('/auth/exchange', (req, res) => {
+      const code = String(req.body?.code || '');
+      const entry = oauthCodes.get(code);
+      oauthCodes.delete(code);
+      if (!entry || entry.expiresAt < Date.now()) return res.status(401).json({ error: 'Login code expired. Please sign in again.' });
+      const sessionToken = crypto.randomBytes(32).toString('hex');
+      webSessions.set(sessionToken, { profile: entry.profile, expiresAt: Date.now() + authTtl });
+      return res.json({ token: sessionToken, user: entry.profile });
+    });
+
+    app.get('/auth/me', (req, res) => {
+      const token = String(req.headers.authorization || '').replace(/^Bearer\\s+/i, '');
+      const session = webSessions.get(token);
+      if (!session || session.expiresAt < Date.now()) {
+        webSessions.delete(token);
+        return res.status(401).json({ error: 'Not signed in.' });
+      }
+      return res.json({ user: session.profile });
+    });
+
+    app.post('/auth/logout', (req, res) => {
+      const token = String(req.headers.authorization || '').replace(/^Bearer\\s+/i, '');
+      webSessions.delete(token);
+      return res.status(204).end();
     });
 
     app.get('/health', (req, res) => {
@@ -236,7 +366,8 @@ class TitanBot extends Client {
             player: member?.displayName || record.player,
             displayName: member?.displayName || record.player,
             username: member?.user.username || record.player,
-            avatarUrl: member?.displayAvatarURL({ size: 128 }) || null
+            avatarUrl: member?.displayAvatarURL({ size: 128 }) || null,
+            bannerUrl: member?.user?.bannerURL?.({ size: 512 }) || null
           };
         }));
         return res.set('Cache-Control', 'public, max-age=15').json({ guildId, totalResults: logs.filter(entry => entry?.type === 'tier-result' && String(entry.guildId) === guildId).length, players: new Set(results.map(entry => entry.playerId)).size, results: enrichedResults });
