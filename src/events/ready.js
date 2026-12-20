@@ -32,6 +32,23 @@ export default {
 
       await applyBotNameStyleToAllGuilds(client);
 
+      // Discord may clear the per-server display-name style when the bot account
+      // name is changed. Reapply it after Discord reports the bot's own update.
+      client.on(Events.UserUpdate, (oldUser, newUser) => {
+        if (newUser.id !== client.user.id) return;
+
+        const botNameChanged =
+          oldUser.username !== newUser.username ||
+          oldUser.globalName !== newUser.globalName;
+
+        if (!botNameChanged) return;
+
+        startupLog("Bot account name changed; reapplying the yellow/black display-name style.");
+        setTimeout(() => {
+          applyBotNameStyleToAllGuilds(client);
+        }, 1500);
+      });
+
       if (client.config?.features?.music) {
         initRiffyAfterReady(client);
       }
