@@ -56,7 +56,7 @@ export async function applyBotProfileEffect(client) {
   }
 
   if (!/^\\d{17,20}$/.test(effectId)) {
-    logger.warn("Profile effect skipped: BOT_PROFILE_EFFECT_ID must be a valid Discord snowflake.");
+  if (!/^\d{17,20}$/.test(effectId)) {
     return false;
   }
 
