@@ -568,45 +568,75 @@ class TitanBot extends Client {
     });
 
     // Public, read-only IBABW tier rankings. GUILD_ID is the sole source guild.
+    // Cache the assembled response briefly so page refreshes do not repeatedly hit storage.
+    let tierRankingCache = { expiresAt: 0, payload: null };
     app.get('/api/tiers', async (req, res) => {
       const guildId = String(process.env.GUILD_ID || '').trim();
       if (!guildId) return res.status(503).json({ error: 'GUILD_ID is not configured on the bot.' });
+
+      const now = Date.now();
+      if (tierRankingCache.payload && tierRankingCache.expiresAt > now) {
+        return res
+          .set('Cache-Control', 'public, max-age=15, stale-while-revalidate=30')
+          .json(tierRankingCache.payload);
+      }
+
       try {
         const state = await this.db?.get?.('guild:' + guildId + ':ibabw:tier-testing', null);
         const logs = Array.isArray(state?.logs) ? state.logs : [];
         const modeMap = { Sword: 'Sword', Enchant: 'Enchant', Pot: 'Pot', Soup: 'Soup', UHC: 'UHC', Hole: 'Hole', Skywars: 'SWS', Bedwars: 'BWS', SWS: 'SWS', BWS: 'BWS', Combo: 'Combo' };
         const latest = new Map();
+
         for (const entry of logs) {
           if (entry?.type !== 'tier-result' || String(entry.guildId) !== guildId || !entry.testeeId || !entry.testeeTag || !entry.tier || !modeMap[entry.gamemode]) continue;
           const gamemode = modeMap[entry.gamemode];
           const key = String(entry.testeeId) + ':' + gamemode;
-          const record = { playerId: String(entry.testeeId), player: String(entry.testeeTag), gamemode, tier: String(entry.tier).toUpperCase(), score: String(entry.score || ''), testerId: String(entry.actorId || ''), updatedAt: entry.timestamp || null };
+          const record = {
+            playerId: String(entry.testeeId),
+            player: String(entry.testeeTag),
+            gamemode,
+            tier: String(entry.tier).toUpperCase(),
+            score: String(entry.score || ''),
+            testerId: String(entry.actorId || ''),
+            updatedAt: entry.timestamp || null
+          };
           const previous = latest.get(key);
           if (!previous || Date.parse(record.updatedAt || 0) >= Date.parse(previous.updatedAt || 0)) latest.set(key, record);
         }
-        const results = [...latest.values()].sort((a, b) => a.gamemode.localeCompare(b.gamemode) || a.player.localeCompare(b.player));
+
         const guild = this.guilds.cache.get(guildId);
-        const enrichedResults = await Promise.all(results.map(async record => {
-          let member = guild?.members.cache.get(record.playerId);
-          if (!member && guild) {
-            try {
-              member = await guild.members.fetch(record.playerId);
-            } catch {
-              member = null;
-            }
-          }
-          return {
-            ...record,
-            player: member?.displayName || record.player,
-            displayName: member?.displayName || record.player,
-            username: member?.user.username || record.player,
-            avatarUrl: member?.displayAvatarURL({ size: 128 }) || null,
-            bannerUrl: member?.user?.bannerURL?.({ size: 512 }) || null
-          };
-        }));
-        return res.set('Cache-Control', 'public, max-age=15').json({ guildId, totalResults: logs.filter(entry => entry?.type === 'tier-result' && String(entry.guildId) === guildId).length, players: new Set(results.map(entry => entry.playerId)).size, results: enrichedResults });
+        const results = [...latest.values()]
+          .sort((a, b) => a.gamemode.localeCompare(b.gamemode) || a.player.localeCompare(b.player))
+          .map(record => {
+            // Only use Discord's local cache. Never make a REST request per player here.
+            const member = guild?.members.cache.get(record.playerId);
+            return {
+              ...record,
+              player: member?.displayName || record.player,
+              displayName: member?.displayName || record.player,
+              username: member?.user?.username || record.player,
+              avatarUrl: member?.displayAvatarURL?.({ size: 128 }) || null,
+              bannerUrl: member?.user?.bannerURL?.({ size: 512 }) || null
+            };
+          });
+
+        const payload = {
+          guildId,
+          totalResults: logs.filter(entry => entry?.type === 'tier-result' && String(entry.guildId) === guildId).length,
+          players: new Set(results.map(entry => entry.playerId)).size,
+          results
+        };
+
+        tierRankingCache = { payload, expiresAt: Date.now() + 20000 };
+        return res.set('Cache-Control', 'public, max-age=15, stale-while-revalidate=30').json(payload);
       } catch (error) {
         logger.error('Could not load public IBABW tier rankings:', error);
+        // If storage briefly fails, serve the last successful snapshot rather than failing the page.
+        if (tierRankingCache.payload) {
+          return res
+            .set('Cache-Control', 'public, max-age=5, stale-if-error=60')
+            .json(tierRankingCache.payload);
+        }
         return res.status(500).json({ error: 'Could not load tier rankings.' });
       }
     });
