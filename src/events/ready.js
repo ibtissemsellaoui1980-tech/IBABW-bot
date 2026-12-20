@@ -5,7 +5,7 @@ import { reconcileReactionRoleMessages } from "../services/reactionRoleService.j
 import { reconcileTicketPanels, reconcileVerificationPanels, reconcileReactionRolePanelHealth } from "../services/panelHealthService.js";
 import { reconcileLevelRoles } from "../services/leveling/levelRoleSyncService.js";
 import { initRiffyAfterReady } from "../services/music/riffySetup.js";
-import { applyBotNameStyleToAllGuilds, applyBotProfileEffect } from "../services/botNameStyle.js";
+import { applyBotNameStyleToAllGuilds } from "../services/botNameStyle.js";
 
 export default {
   name: Events.ClientReady,
@@ -31,7 +31,6 @@ export default {
       }
 
       await applyBotNameStyleToAllGuilds(client);
-      await applyBotProfileEffect(client);
 
       if (client.config?.features?.music) {
         initRiffyAfterReady(client);
