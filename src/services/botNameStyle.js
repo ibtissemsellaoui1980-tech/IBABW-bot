@@ -40,34 +40,3 @@ export async function applyBotNameStyleToAllGuilds(client) {
   logger.info(`Bot name styling: applied in ${applied} guild(s), failed in ${failed}.`);
   return { applied, failed };
 }
-
-/**
- * Attempts to apply a profile effect through Discord's undocumented profile endpoint.
- * Set BOT_PROFILE_EFFECT_ID in the host environment to an effect ID the account is allowed to use.
- * Discord may reject this for bot accounts or effects the account does not own.
- */
-export async function applyBotProfileEffect(client) {
-  const effectId = process.env.BOT_PROFILE_EFFECT_ID?.trim();
-
-  if (!effectId) {
-    logger.info('Profile effect skipped: BOT_PROFILE_EFFECT_ID is not configured.');
-    return false;
-  }
-
-  if (!/^\d{17,20}$/.test(effectId)) {
-    logger.warn('Profile effect skipped: BOT_PROFILE_EFFECT_ID must be a valid Discord snowflake.');
-    return false;
-  }
-
-  try {
-    const response = await client.rest.patch('/users/@me/profile', {
-      body: { profile_effect_id: effectId }
-    });
-
-    logger.info(`Profile effect request completed. Response: ${JSON.stringify(response?.profile_effect ?? null)}`);
-    return true;
-  } catch (error) {
-    logger.warn(`Could not apply bot profile effect: ${error.message}`);
-    return false;
-  }
-}
