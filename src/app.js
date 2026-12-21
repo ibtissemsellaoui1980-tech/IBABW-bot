@@ -147,15 +147,14 @@ class TitanBot extends Client {
                 && String(log.id || '') === String(record.sourceLogId || record.id || '')
               );
               const resultTime = Date.parse(record.updatedAt || resultLog?.timestamp || 0);
-              const matchingTicket = (tierState?.logs || [])
-                .filter(log => log?.type === 'ticket-created'
-                  && modeMap[log.gamemode] === record.gamemode
-                  && log.region
-                  && Date.parse(log.timestamp || 0) <= resultTime
-                  && (resultLog?.ticketChannelId
-                    ? String(log.ticketChannelId) === String(resultLog.ticketChannelId)
-                    : String(log.actorId) === String(record.playerId)))
-                .sort((a, b) => Date.parse(b.timestamp || 0) - Date.parse(a.timestamp || 0))[0];
+              const ticketLogs = (tierState?.logs || []).filter(log => log?.type === 'ticket-created'
+                && modeMap[log.gamemode] === record.gamemode
+                && log.region
+                && Date.parse(log.timestamp || 0) <= resultTime);
+              const newestFirst = (a, b) => Date.parse(b.timestamp || 0) - Date.parse(a.timestamp || 0);
+              const matchingTicket = ticketLogs.filter(log => resultLog?.ticketChannelId
+                && String(log.ticketChannelId) === String(resultLog.ticketChannelId)).sort(newestFirst)[0]
+                || ticketLogs.filter(log => String(log.actorId) === String(record.playerId)).sort(newestFirst)[0];
               if (matchingTicket?.region) {
                 record.region = String(matchingTicket.region).trim().toUpperCase();
                 normalized = true;
