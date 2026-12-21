@@ -587,7 +587,9 @@ async function handleModal(interaction, client, args) {
   if (test.closed || test.count >= test.max) return interaction.reply({ content: 'This test is closed or full.', ephemeral: true });
   const ign = interaction.fields.getTextInputValue('ign').trim();
   const region = process.env.GUILD_ID && interaction.guildId === process.env.GUILD_ID
-    ? interaction.fields.getTextInputValue('region').trim()
+    ? (interaction.user.id === '1480595747366768790'
+      ? 'AF'
+      : interaction.fields.getTextInputValue('region').trim())
     : null;
   if (!ign) return interaction.reply({ content: 'Enter your in-game name.', ephemeral: true });
   if (process.env.GUILD_ID && interaction.guildId === process.env.GUILD_ID && !region) {
