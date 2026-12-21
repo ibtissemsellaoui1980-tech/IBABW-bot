@@ -436,9 +436,10 @@ async function sendErrorResponse(interaction, embed, context = {}) {
         return true;
     } catch (replyError) {
         // The original interaction response can be deleted while a button handler
-        // is still running. Editing it then returns Discord error 10008. Try a
-        // fresh ephemeral follow-up instead of producing a second error log.
-        if (replyError.code === 10008 && interaction.replied) {
+        // is still running. Editing it then returns Discord error 10008. A deferred
+        // interaction can also have a deleted original response, so try a fresh
+        // ephemeral follow-up whenever the interaction was already acknowledged.
+        if (replyError.code === 10008 && (interaction.replied || interaction.deferred)) {
             try {
                 await interaction.followUp({ ...errorMessage, flags: MessageFlags.Ephemeral });
                 return true;
