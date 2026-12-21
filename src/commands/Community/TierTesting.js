@@ -250,8 +250,22 @@ async function createTicket(interaction, client, state, test, ign, region = null
     await addLog(client, interaction.guildId, state, 'ticket-created', interaction.user.id, {
       testId: test.id, gamemode: test.gamemode, testeeIgn: ign, ...(region ? { region } : {}), ticketChannelId: ticketChannel.id
     });
+    const ticketEmbed = new EmbedBuilder()
+      .setColor(0xFFD400)
+      .setAuthor({ name: 'IBABW • Tier Testing', ...(client?.user ? { iconURL: client.user.displayAvatarURL({ size: 128 }) } : {}) })
+      .setTitle(`Tier Ticket · ${test.gamemode}`)
+      .setDescription('Please wait for the tester.')
+      .addFields(
+        { name: '🎮  Gamemode', value: `**${test.gamemode}**`, inline: true },
+        { name: '👤  Player', value: `**${ign}**`, inline: true },
+        ...(region ? [{ name: '🌍  Region', value: `**${region}**`, inline: true }] : [])
+      )
+      .setThumbnail(client?.user?.displayAvatarURL({ size: 128 }) || null)
+      .setFooter({ text: 'IBABW  •  Tier Testing' })
+      .setTimestamp();
     await ticketChannel.send({
-      content: `<@${test.hostId}> <@${interaction.user.id}> please wait for the tester.\n\n**In-game name:** ${ign}${region ? `\n**Region:** ${region}` : ''}`,
+      content: `<@${test.hostId}> <@${interaction.user.id}>`,
+      embeds: [ticketEmbed],
       allowedMentions: { users: [test.hostId, interaction.user.id] },
       components: [new ActionRowBuilder().addComponents(
         new ButtonBuilder().setCustomId(`ticket:close:${ticketChannel.id}`).setLabel('Lock Ticket').setStyle(ButtonStyle.Secondary),
