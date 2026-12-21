@@ -450,6 +450,7 @@ class TitanBot extends Client {
       const gamemode = modeMap[req.params.gamemode];
       const tier = String(req.body?.tier || '').toUpperCase();
       const score = String(req.body?.score ?? '').slice(0, 40);
+      const region = String(req.body?.region ?? '').trim().slice(0, 30);
       if (!/^\d{15,22}$/.test(playerId) || !gamemode || !/^(HT|LT)[1-5]$/.test(tier)) return res.status(400).json({ error: 'Invalid player, gamemode, or tier.' });
       try {
         const key = 'guild:' + guildId + ':ibabw:tier-testing';
@@ -460,6 +461,7 @@ class TitanBot extends Client {
         const target = matches[0];
         target.tier = tier;
         target.score = score;
+        target.region = region;
         target.websiteEditedBy = req.websiteSession.profile.id;
         target.websiteEditedAt = new Date().toISOString();
         await this.db.set(key, state);
@@ -604,7 +606,7 @@ class TitanBot extends Client {
             gamemode,
             tier: String(entry.tier).toUpperCase(),
             score: String(entry.score || ''),
-            region: String(regionEntry?.region || ''),
+            region: String(entry.region || regionEntry?.region || ''),
             testerId: String(entry.actorId || ''),
             updatedAt: entry.timestamp || null
           };
