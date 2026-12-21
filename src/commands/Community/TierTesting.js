@@ -65,6 +65,7 @@ const commands = [
   { data: command('tiertest', 'Publish a tier-test announcement with ticket slots.', [str('gamemode', 'Gamemode', true, gamemodeChoices), integer('ticket', 'Maximum number of tickets', true, 1, 100)]), execute },
   { data: command('givetier', 'Submit a tier result and assign the matching role.', [user('testee', 'Player who was tested'), str('gamemode', 'Gamemode', true, gamemodeChoices), str('tier', 'Tier (for example LT2)'), str('score', 'Test score (for example 5-3)'), str('comment', 'Short test comment')]), execute },
   { data: command('peakrolescreate', 'Create Peak tier roles for all gamemodes.'), execute },
+  { data: command('peaktier', 'Assign a Peak tier role to a player.', [user('player', 'Player who receives the Peak role'), str('gamemode', 'Gamemode', true, gamemodeChoices), str('tier', 'Peak tier', true, tierChoices)]), execute },
   { data: command('blacklist', 'Manage who can open tier-test tickets.', [
     str('action', 'Blacklist action', true, ['add','remove','list'].map(value => ({ name: value, value }))),
     user('user', 'User to add or remove', false), str('reason', 'Reason for the blacklist', false),
@@ -324,6 +325,440 @@ async function execute(interaction, _guildConfig, client) {
       }
     }
     return interaction.editReply({ content: `Peak roles finished. Created: **${created}** · Existing: **${skipped}** · Failed: **${failed}** · Total: **${names.length}**` });
+  }
+
+  if (name === 'peaktier') {
+    if (!admin) return interaction.reply({ content: 'Administrator permission required.', ephemeral: true });
+    if (!interaction.guild.members.me?.permissions.has(PermissionFlagsBits.ManageRoles)) {
+      return interaction.reply({ content: 'I need Manage Roles permission.', ephemeral: true });
+    }
+    const target = interaction.options.getUser('player', true);
+    const gamemode = interaction.options.getString('gamemode', true);
+    const tier = interaction.options.getString('tier', true);
+    const roleName = `Peak ${tier} ${gamemode}`;
+    const peakRole = interaction.guild.roles.cache.find(role => role.name.toLowerCase() === roleName.toLowerCase());
+    if (!peakRole) {
+      return interaction.reply({ content: `The role **${roleName}** does not exist. Run /peakrolescreate first.`, ephemeral: true });
+    }
+    if (peakRole.position >= interaction.guild.members.me.roles.highest.position) {
+      return interaction.reply({ content: `I cannot assign **${roleName}** because it is above or equal to my highest role.`, ephemeral: true });
+    }
+    const member = await interaction.guild.members.fetch(target.id).catch(() => null);
+    if (!member) return interaction.reply({ content: 'That player is not a member of this server.', ephemeral: true });
+    if (!member.manageable) {
+      return interaction.reply({ content: 'I cannot manage that player. Check the bot role hierarchy.', ephemeral: true });
+    }
+    await interaction.deferReply({ ephemeral: true });
+    try {
+      const oldPeakRoles = member.roles.cache.filter(role =>
+        role.name.toLowerCase().startsWith('peak ')
+        && role.name.toLowerCase().endsWith(` ${gamemode.toLowerCase()}`)
+        && role.id !== peakRole.id
+      );
+      if (oldPeakRoles.size) await member.roles.remove([...oldPeakRoles.keys()], 'Peak tier manually updated by an administrator');
+      if (!member.roles.cache.has(peakRole.id)) await member.roles.add(peakRole, 'Peak tier manually assigned by an administrator');
+      await addLog(client, interaction.guildId, state, 'peak-tier-assigned', interaction.user.id, {
+        targetId: target.id, targetTag: target.tag, gamemode, tier, roleId: peakRole.id, roleName: peakRole.name
+      });
+      return interaction.editReply({ content: `Assigned **${roleName}** to <@${target.id}>.`.replace('<@
+
+  if (name === 'tiertestinglogschannel') {
+    if (!admin) return interaction.reply({ content: 'Only server administrators can configure the tier-testing log channel.', ephemeral: true });
+    const selected = interaction.options.getChannel('channel', true);
+    if (!selected.isTextBased() || typeof selected.send !== 'function') return interaction.reply({ content: 'Choose a text channel.', ephemeral: true });
+    state.logsChannelId = selected.id;
+    await saveState(client, interaction.guildId, state);
+    await addLog(client, interaction.guildId, state, 'logs-channel-updated', interaction.user.id, { channelId: selected.id, channelName: selected.name });
+    return interaction.reply({ content: `Tier-testing audit logs will now be posted in ${selected}.`, ephemeral: true });
+  }
+
+  if (name === 'tiertesterrole' || name === 'tiertestpingrole') {
+    if (!admin) return interaction.reply({ content: 'Only server administrators can configure this role.', ephemeral: true });
+    const selected = interaction.options.getRole('role', true);
+    if (name === 'tiertesterrole') state.testerRoleId = selected.id;
+    else state.pingRoleId = selected.id;
+    await addLog(client, interaction.guildId, state, name, interaction.user.id, { roleId: selected.id, roleName: selected.name });
+    return interaction.reply({ content: `${name === 'tiertesterrole' ? 'Tier Tester' : 'Tier Test Ping'} role set to ${selected}.`, ephemeral: true });
+  }
+
+  if (name === 'ticketcategory') {
+    if (!tester) return interaction.reply({ content: 'Only Tier Testers can change the ticket category.', ephemeral: true });
+    const selected = interaction.options.getChannel('category', true);
+    if (selected.type !== ChannelType.GuildCategory) return interaction.reply({ content: 'Choose a category channel.', ephemeral: true });
+    state.ticketCategoryId = selected.id;
+    await addLog(client, interaction.guildId, state, 'ticket-category-updated', interaction.user.id, { categoryId: selected.id });
+    return interaction.reply({ content: `Tier-test tickets will be created in ${selected}.`, ephemeral: true });
+  }
+
+  if (name === 'tiertestlimit') {
+    if (!tester) return interaction.reply({ content: 'Only Tier Testers can change the daily limit.', ephemeral: true });
+    state.dailyLimit = interaction.options.getInteger('limit', true);
+    await addLog(client, interaction.guildId, state, 'daily-limit-updated', interaction.user.id, { dailyLimit: state.dailyLimit });
+    return interaction.reply({ content: `Daily announcement limit set to **${state.dailyLimit}** per tester.`, ephemeral: true });
+  }
+
+  if (name === 'tiertest') {
+    if (!tester) return interaction.reply({ content: 'Only configured Tier Testers can publish tier tests.', ephemeral: true });
+    if (!state.pingRoleId) return interaction.reply({ content: 'Configure the ping role first with /tiertestpingrole.', ephemeral: true });
+    if (!state.ticketCategoryId || !state.testerRoleId) return interaction.reply({ content: 'Configure the ticket category and tester role first.', ephemeral: true });
+    const gamemode = interaction.options.getString('gamemode', true);
+    const max = interaction.options.getInteger('ticket', true);
+    const today = dayKey();
+    state.dailyUsage[today] ||= {};
+    const used = state.dailyUsage[today][interaction.user.id] || 0;
+    if (used >= state.dailyLimit) return interaction.reply({ content: `You have reached today's limit of ${state.dailyLimit} announcements.`, ephemeral: true });
+    const testerMember = await interaction.guild.members.fetch(interaction.user.id);
+    const testerTierRole = testerMember.roles.cache
+      .filter(role => tierChoices.includes(role.name.trim().toUpperCase()))
+      .sort((a, b) => b.position - a.position)
+      .first();
+    const test = {
+      id: `${Date.now()}-${interaction.id}`, guildId: interaction.guildId, hostId: interaction.user.id,
+      gamemode, max, count: 0, closed: false, createdAt: new Date().toISOString(),
+      testerTier: testerTierRole?.name.trim().toUpperCase() || null,
+      announcementChannelId: interaction.channelId, announcementMessageId: null, ticketChannels: []
+    };
+    const message = await interaction.reply({ content: `<@&${state.pingRoleId}>`, embeds: [testEmbed(test, client)], components: testRows(test), allowedMentions: { roles: [state.pingRoleId] }, fetchReply: true });
+    test.announcementMessageId = message.id;
+    state.tests[test.id] = test;
+    state.dailyUsage[today][interaction.user.id] = used + 1;
+    for (const date of Object.keys(state.dailyUsage)) if (date !== today) delete state.dailyUsage[date];
+    await addLog(client, interaction.guildId, state, 'tier-test-created', interaction.user.id, { testId: test.id, gamemode, ticketLimit: max, announcementMessageId: message.id, announcementChannelId: interaction.channelId });
+    return;
+  }
+
+  if (name === 'givetier') {
+    if (!tester) return interaction.reply({ content: 'Only Tier Testers can submit results.', ephemeral: true });
+    const testee = interaction.options.getUser('testee', true);
+    const gamemode = interaction.options.getString('gamemode', true);
+    const tier = interaction.options.getString('tier', true).trim().toUpperCase();
+    const score = interaction.options.getString('score', true).trim();
+    const comment = interaction.options.getString('comment', true).trim();
+    if (!/^\d{1,2}\s*-\s*\d{1,2}$/.test(score)) return interaction.reply({ content: 'Score must use the format **5-3** (two numbers separated by a hyphen).', ephemeral: true });
+    if (!comment || comment.length > 800) return interaction.reply({ content: 'Comment must be between 1 and 800 characters.', ephemeral: true });
+    await interaction.deferReply({ ephemeral: true });
+    const roleName = `${gamemode} ${tier}`;
+    const targetRole = interaction.guild.roles.cache.find(r => r.name.toLowerCase() === roleName.toLowerCase());
+    if (!targetRole) return interaction.editReply({ content: `Role **${roleName}** was not found.` });
+    if (targetRole.position >= interaction.guild.members.me.roles.highest.position) return interaction.editReply({ content: 'Move the tier role below the bot’s highest role first.' });
+    const member = await interaction.guild.members.fetch(testee.id);
+    const tierOrder = ['HT1', 'LT1', 'HT2', 'LT2', 'HT3', 'LT3', 'HT4', 'LT4', 'HT5', 'LT5'];
+    const previousResults = state.logs.filter(entry =>
+      entry?.type === 'tier-result'
+      && String(entry.testeeId) === String(testee.id)
+      && String(entry.gamemode).toLowerCase() === gamemode.toLowerCase()
+      && tierOrder.includes(String(entry.tier).toUpperCase())
+    );
+    const previousBestTier = previousResults.reduce((best, entry) => {
+      const candidate = String(entry.tier).toUpperCase();
+      return !best || tierOrder.indexOf(candidate) < tierOrder.indexOf(best) ? candidate : best;
+    }, null);
+    let peakRoleMessage = '';
+    if (previousBestTier && tierOrder.indexOf(tier) > tierOrder.indexOf(previousBestTier)) {
+      const peakRoleName = `Peak ${previousBestTier} ${gamemode}`;
+      const peakRole = interaction.guild.roles.cache.find(role => role.name.toLowerCase() === peakRoleName.toLowerCase());
+      if (!peakRole) {
+        peakRoleMessage = ` Peak role **${peakRoleName}** is missing; run /peakrolescreate first.`;
+      } else if (peakRole.position >= interaction.guild.members.me.roles.highest.position) {
+        peakRoleMessage = ` Peak role **${peakRoleName}** is above the bot's highest role, so it could not be assigned.`;
+      } else {
+        const oldPeakRoles = interaction.guild.roles.cache.filter(role =>
+          role.name.toLowerCase().startsWith('peak ')
+          && role.name.toLowerCase().endsWith(` ${gamemode.toLowerCase()}`)
+          && role.id !== peakRole.id
+          && member.roles.cache.has(role.id)
+        );
+        if (oldPeakRoles.size) await member.roles.remove([...oldPeakRoles.keys()], 'Updating peak tier');
+        if (!member.roles.cache.has(peakRole.id)) await member.roles.add(peakRole, 'Player dropped below their previous best tier');
+        peakRoleMessage = ` Peak achieved: **${peakRoleName}**.`;
+      }
+    }
+    const oldRoles = interaction.guild.roles.cache.filter(r => r.name.startsWith(`${gamemode} `) && r.id !== targetRole.id && member.roles.cache.has(r.id));
+    if (oldRoles.size) await member.roles.remove([...oldRoles.keys()], 'Updated tier-test result');
+    if (!member.roles.cache.has(targetRole.id)) await member.roles.add(targetRole, 'Tier-test result');
+    const resultEmbed = new EmbedBuilder()
+      .setColor(0xFFD400)
+      .setAuthor({
+        name: 'IBABW • Tier Testing',
+        ...(client?.user ? { iconURL: client.user.displayAvatarURL({ size: 128 }) } : {})
+      })
+      .setTitle(`⚔️  Tier Result · ${gamemode}`)
+      .setDescription(`🏆 **${testee.tag}** has received a new tier result.`)
+      .addFields(
+        { name: '🧑‍⚖️  Tester', value: `<@${interaction.user.id}>`, inline: true },
+        { name: '🎮  Gamemode', value: `**${gamemode}**`, inline: true },
+        { name: '🏅  Tier', value: `**${tier}**`, inline: true },
+        { name: '📊  Score', value: `**${score.replace(/\s+/g, '')}**`, inline: true },
+        { name: '👤  Testee', value: `<@${testee.id}>`, inline: true },
+        { name: '💬  Comment', value: comment.slice(0, 1024) }
+      )
+      .setThumbnail(client?.user?.displayAvatarURL({ size: 128 }) || null)
+      .setFooter({ text: 'IBABW  •  Tier Testing' })
+      .setTimestamp();
+    await interaction.channel.send({ embeds: [resultEmbed], allowedMentions: { users: [...new Set([testee.id, interaction.user.id])] } });
+    const resultLog = await addLog(client, interaction.guildId, state, 'tier-result', interaction.user.id, {
+      testeeId: testee.id, testeeTag: testee.tag, gamemode, tier, score: score.replace(/\s+/g, ''),
+      ticketChannelId: interaction.channelId, roleId: targetRole.id,
+      roleName: targetRole.name, previousTierRoles: oldRoles.map(r => r.id), comment
+    });
+    try {
+      const modeMap = { Sword: 'Sword', Enchant: 'Enchant', Pot: 'Pot', Soup: 'Soup', UHC: 'UHC', Hole: 'Hole', Skywars: 'SWS', Bedwars: 'BWS', SWS: 'SWS', BWS: 'BWS', Combo: 'Combo' };
+      const normalizedGamemode = modeMap[gamemode];
+      const resultTime = Date.parse(resultLog.timestamp || new Date().toISOString());
+      const matchingTickets = state.logs.filter(entry =>
+        entry?.type === 'ticket-created'
+        && modeMap[entry.gamemode] === normalizedGamemode
+        && entry.region
+        && Date.parse(entry.timestamp || 0) <= resultTime
+      );
+      // Match by the exact ticket channel first; older tickets fall back to their opener.
+      const newestFirst = (a, b) => Date.parse(b.timestamp || 0) - Date.parse(a.timestamp || 0);
+      const regionEntry = matchingTickets.filter(entry => String(entry.ticketChannelId || '') === String(interaction.channelId)).sort(newestFirst)[0]
+        || matchingTickets.filter(entry => String(entry.actorId) === String(testee.id)).sort(newestFirst)[0];
+      if (regionEntry && regionEntry.ticketChannelId) {
+        resultLog.ticketChannelId = regionEntry.ticketChannelId;
+        await saveState(client, interaction.guildId, state);
+      }
+      const recordsKey = 'guild:' + interaction.guildId + ':ibabw:tier-records:v1';
+      const stored = await client.db.get(recordsKey, { version: 1, records: [] });
+      const records = Array.isArray(stored?.records) ? stored.records : [];
+      records.push({
+        id: String(resultLog.id),
+        sourceLogId: String(resultLog.id),
+        guildId: String(interaction.guildId),
+        playerId: String(testee.id),
+        player: String(testee.tag),
+        gamemode: normalizedGamemode || gamemode,
+        tier,
+        score: score.replace(/\s+/g, ''),
+        region: String(testee.id) === '1480595747366768790' ? 'AF' : String(regionEntry?.region || '').trim().toUpperCase(),
+        testerId: String(interaction.user.id),
+        updatedAt: resultLog.timestamp || new Date().toISOString(),
+        comment
+      });
+      await client.db.set(recordsKey, { version: 1, records });
+    } catch (storageError) {
+      console.error('Tier result was logged but could not be copied into permanent tier storage; startup migration will retry:', storageError);
+    }
+    return interaction.editReply({ content: `Assigned **${roleName}** to ${testee} and posted the result.${peakRoleMessage}` });
+  }
+
+  if (name === 'blacklist') {
+    if (!tester) return interaction.reply({ content: 'Only Tier Testers can manage the blacklist.', ephemeral: true });
+    const action = interaction.options.getString('action', true);
+    const target = interaction.options.getUser('user');
+    if (action === 'list') {
+      const ids = [...new Set([...state.blacklistedUsers, ...Object.keys(state.blacklistEntries)])].filter(id => isBlacklisted(state, id));
+      const lines = ids.slice(0, 25).map(id => { const e = state.blacklistEntries[id] || {}; return `• <@${id}> — ${e.reason || 'No reason'} — ${e.expiresAt ? `<t:${Math.floor(e.expiresAt / 1000)}:R>` : 'Permanent'}`; });
+      return interaction.reply({ content: lines.length ? `**Blacklisted users**\n${lines.join('\n')}` : 'The blacklist is empty.', ephemeral: true, allowedMentions: { users: [] } });
+    }
+    if (!target) return interaction.reply({ content: 'Select a user for this action.', ephemeral: true });
+    if (action === 'add') {
+      if (isBlacklisted(state, target.id)) return interaction.reply({ content: 'That user is already blacklisted.', ephemeral: true });
+      const reason = (interaction.options.getString('reason') || 'No reason provided').slice(0, 500);
+      const hours = interaction.options.getInteger('duration_hours');
+      const expiresAt = hours ? Date.now() + hours * 3600000 : null;
+      state.blacklistedUsers = [...new Set([...state.blacklistedUsers, target.id])];
+      state.blacklistEntries[target.id] = { reason, addedBy: interaction.user.id, addedAt: Date.now(), expiresAt };
+      await addLog(client, interaction.guildId, state, 'blacklist-add', interaction.user.id, { userId: target.id, reason, expiresAt });
+      return interaction.reply({ content: `Blacklisted ${target}. ${expiresAt ? `Expires <t:${Math.floor(expiresAt / 1000)}:R>.` : 'Permanent.'}`, ephemeral: true });
+    }
+    if (action === 'remove') {
+      if (!isBlacklisted(state, target.id)) return interaction.reply({ content: 'That user is not blacklisted.', ephemeral: true });
+      state.blacklistedUsers = state.blacklistedUsers.filter(id => id !== target.id);
+      delete state.blacklistEntries[target.id];
+      await addLog(client, interaction.guildId, state, 'blacklist-remove', interaction.user.id, { userId: target.id });
+      return interaction.reply({ content: `Removed ${target} from the blacklist.`, ephemeral: true });
+    }
+  }
+
+  if (name === 'tiertestinglogs' || name === 'tierhistory') {
+    if (!tester) return interaction.reply({ content: 'Only Tier Testers can view these logs.', ephemeral: true });
+    const target = name === 'tierhistory' ? (interaction.options.getUser('user') || interaction.user) : null;
+    let entries = state.logs.slice();
+    if (name === 'tierhistory') entries = entries.filter(e => e.type === 'tier-result' && e.testeeId === target.id);
+    else {
+      const filter = interaction.options.getString('type');
+      if (filter) entries = entries.filter(e => e.type.toLowerCase().includes(filter.toLowerCase()));
+    }
+    const limit = name === 'tierhistory' ? 20 : (interaction.options.getInteger('limit') || 10);
+    entries = entries.slice(-limit).reverse();
+    if (!entries.length) return interaction.reply({ content: 'No matching tier-testing records were found.', ephemeral: true });
+    const embed = new EmbedBuilder().setColor(0x5865f2)
+      .setTitle(name === 'tierhistory' ? `Tier history — ${target.tag}` : 'Tier Testing Audit Log')
+      .setDescription(entries.map(e => {
+        const stamp = Math.floor(new Date(e.timestamp).getTime() / 1000);
+        const actor = e.actorId ? `<@${e.actorId}>` : 'Unknown actor';
+        if (e.type === 'tier-result') return `**${e.gamemode} ${e.tier}** · <@${e.testeeId}>\nScore: **${e.score || 'Not recorded'}**\nTester: ${actor} · <t:${stamp}:R>\n${e.comment || 'No comment'}\nID: \`${e.id}\``;
+        const details = [e.gamemode, e.tier, e.reason, e.dailyLimit ? `Limit: ${e.dailyLimit}` : null, e.ticketChannelId ? `Ticket: <#${e.ticketChannelId}>` : null].filter(Boolean).join(' · ');
+        return `**${e.type}** · ${actor} · <t:${stamp}:R>${details ? `\n${details}` : ''}\nID: \`${e.id}\``;
+      }).join('\n\n').slice(0, 4000))
+      .setFooter({ text: `${entries.length} entries shown · Newest first · Stored in PostgreSQL` });
+    return interaction.reply({ embeds: [embed], ephemeral: true, allowedMentions: { users: [] } });
+  }
+
+  if (name === 'closetest') {
+    if (!tester) return interaction.reply({ content: 'Only Tier Testers can close tests.', ephemeral: true });
+    const messageId = interaction.options.getString('message_id', true).trim();
+    const test = Object.values(state.tests).find(t => t.guildId === interaction.guildId && t.announcementMessageId === messageId);
+    if (!test) return interaction.reply({ content: 'No matching test announcement was found.', ephemeral: true });
+    test.closed = true;
+    await addLog(client, interaction.guildId, state, 'tier-test-closed', interaction.user.id, { testId: test.id, gamemode: test.gamemode, announcementMessageId: messageId });
+    await refreshTest(client, test).catch(() => {});
+    return interaction.reply({ content: 'Tier test closed.', ephemeral: true });
+  }
+
+  if (name === 'reseteveryonetier') {
+    if (!isBotOwner(interaction.user.id)) return interaction.reply({ content: 'Only the bot owner can use this command.', ephemeral: true });
+    await interaction.deferReply({ ephemeral: true });
+    const tierRoles = interaction.guild.roles.cache.filter(r => GAMEMODES.some(mode => r.name.startsWith(`${mode} `)));
+    if (!tierRoles.size) return interaction.editReply('No tier roles were found.');
+    const members = await interaction.guild.members.fetch();
+    const targets = [...members.values()].filter(m => !m.user.bot && m.roles.cache.some(r => tierRoles.has(r.id)));
+    let updated = 0, removed = 0, failed = 0;
+    for (let i = 0; i < targets.length; i += 5) {
+      const results = await Promise.all(targets.slice(i, i + 5).map(async member => {
+        const roles = member.roles.cache.filter(r => tierRoles.has(r.id));
+        try { await member.roles.remove(roles, 'Server-wide tier reset'); return roles.size; }
+        catch { failed++; return 0; }
+      }));
+      for (const count of results) if (count) { updated++; removed += count; }
+    }
+    await addLog(client, interaction.guildId, state, 'server-tier-reset', interaction.user.id, { membersUpdated: updated, rolesRemoved: removed, failures: failed });
+    return interaction.editReply(`Reset complete.\nMembers updated: **${updated}**\nRoles removed: **${removed}**\nFailures: **${failed}**`);
+  }
+}
+
+async function handleButton(interaction, client, args) {
+  const [action, testId] = args;
+  const guildId = interaction.guildId;
+  if (!guildId) return;
+  const state = await loadState(client, guildId);
+
+  if (interaction.customId.startsWith('ticket:')) {
+    const [ticketAction, channelId] = args;
+    const ticketChannel = interaction.channel;
+    if (!ticketChannel || ticketChannel.id !== channelId || !ticketChannel.topic?.startsWith('IBABW Tier ticket |')) return interaction.reply({ content: 'Invalid tier ticket.', ephemeral: true });
+    if (!isTester(interaction, state)) return interaction.reply({ content: 'Only Tier Testers can manage tickets.', ephemeral: true });
+    if (ticketAction === 'close') {
+      const openerId = ticketChannel.topic.match(/Opener: (\d+)/)?.[1];
+      if (openerId) await ticketChannel.permissionOverwrites.edit(openerId, { SendMessages: false });
+      await addLog(client, guildId, state, 'ticket-locked', interaction.user.id, { ticketChannelId: ticketChannel.id });
+      return interaction.reply({ content: 'Ticket locked. Messages are preserved.' });
+    }
+    if (ticketAction === 'delete') {
+      await interaction.deferReply({ ephemeral: true });
+      const content = await transcript(ticketChannel);
+      const fileName = `${ticketChannel.name}-${ticketChannel.id}.txt`;
+      const attachment = new AttachmentBuilder(Buffer.from(content, 'utf8'), { name: fileName });
+      const logChannelId = state.logsChannelId;
+      if (!logChannelId) {
+        return interaction.editReply({
+          content: 'Transcript archive is not configured. The ticket was left open; run /tiertestinglogschannel and select a channel before deleting tickets.',
+          files: [attachment]
+        });
+      }
+
+      const logChannel = await client.channels.fetch(logChannelId).catch(() => null);
+      if (!logChannel?.isTextBased() || typeof logChannel.send !== 'function') {
+        return interaction.editReply({
+          content: 'The configured transcript channel is unavailable. The ticket was left open; here is the transcript so it is not lost.',
+          files: [new AttachmentBuilder(Buffer.from(content, 'utf8'), { name: fileName })]
+        });
+      }
+
+      try {
+        await logChannel.send({
+          content: `Tier ticket transcript: **#${ticketChannel.name}** · closed by <@${interaction.user.id}>`,
+          files: [attachment],
+          allowedMentions: { users: [interaction.user.id] }
+        });
+      } catch (archiveError) {
+        logger.error('Failed to archive tier ticket transcript; leaving ticket intact.', {
+          guildId, channelId: ticketChannel.id, error: archiveError
+        });
+        return interaction.editReply({
+          content: 'Transcript upload failed. The ticket was left open; here is the transcript so it is not lost.',
+          files: [new AttachmentBuilder(Buffer.from(content, 'utf8'), { name: fileName })]
+        });
+      }
+
+      await addLog(client, guildId, state, 'ticket-transcript-created', interaction.user.id, { ticketChannelId: ticketChannel.id, transcriptFile: fileName });
+      await ticketChannel.delete(`Tier ticket closed by ${interaction.user.tag}`);
+      return interaction.editReply({ content: 'Ticket deleted and transcript successfully archived.' });
+    }
+    return;
+  }
+
+  const test = state.tests[testId];
+  if (!test || test.guildId !== guildId) return interaction.reply({ content: 'This tier test is no longer available.', ephemeral: true });
+  if (action === 'close') {
+    if (!isTester(interaction, state)) return interaction.reply({ content: 'Only Tier Testers can close a test.', ephemeral: true });
+    test.closed = true;
+    await addLog(client, guildId, state, 'tier-test-closed', interaction.user.id, { testId, gamemode: test.gamemode });
+    await refreshTest(client, test).catch(() => {});
+    return interaction.reply({ content: 'Tier test closed.', ephemeral: true });
+  }
+  if (action !== 'open') return;
+  if (isBlacklisted(state, interaction.user.id)) return interaction.reply({ content: 'You are blacklisted from opening tier-test tickets.', ephemeral: true });
+  const cooldown = remainingCooldown(state, interaction.user.id, test.gamemode);
+  if (cooldown) return interaction.reply({ content: `Wait **${formatDuration(cooldown)}** before opening another ${test.gamemode} ticket.`, ephemeral: true });
+  if (!state.ticketCategoryId || !state.testerRoleId) return interaction.reply({ content: 'Tier ticket setup is incomplete. Ask an administrator or Tier Tester to configure it.', ephemeral: true });
+  const category = interaction.guild.channels.cache.get(state.ticketCategoryId);
+  if (!category || category.type !== ChannelType.GuildCategory) return interaction.reply({ content: 'The configured ticket category no longer exists.', ephemeral: true });
+  if (test.closed || test.count >= test.max) return interaction.reply({ content: 'This test is closed or full.', ephemeral: true });
+  const modal = new ModalBuilder().setCustomId(`ibabw:ign:${test.id}`).setTitle('Open Tier Test Ticket');
+  const modalRows = [
+    new ActionRowBuilder().addComponents(
+      new TextInputBuilder().setCustomId('ign').setLabel('Full in-game name').setPlaceholder('Enter your Bloxd.io username').setStyle(TextInputStyle.Short).setRequired(true).setMaxLength(50)
+    )
+  ];
+  if (process.env.GUILD_ID && interaction.guildId === process.env.GUILD_ID) {
+    modalRows.push(new ActionRowBuilder().addComponents(
+      new TextInputBuilder().setCustomId('region').setLabel('Region').setPlaceholder('EU, NA, AS, etc.').setStyle(TextInputStyle.Short).setRequired(true).setMaxLength(30)
+    ));
+  }
+  modal.addComponents(...modalRows);
+  return interaction.showModal(modal);
+}
+
+async function handleModal(interaction, client, args) {
+  const [action, testId] = args;
+  if (action !== 'ign') return;
+  const state = await loadState(client, interaction.guildId);
+  const test = state.tests[testId];
+  if (!test || test.guildId !== interaction.guildId) return interaction.reply({ content: 'This tier test is no longer available.', ephemeral: true });
+  if (isBlacklisted(state, interaction.user.id)) return interaction.reply({ content: 'You are blacklisted from opening tier-test tickets.', ephemeral: true });
+  const cooldown = remainingCooldown(state, interaction.user.id, test.gamemode);
+  if (cooldown) return interaction.reply({ content: `Wait **${formatDuration(cooldown)}** before opening another ${test.gamemode} ticket.`, ephemeral: true });
+  if (test.closed || test.count >= test.max) return interaction.reply({ content: 'This test is closed or full.', ephemeral: true });
+  const ign = interaction.fields.getTextInputValue('ign').trim();
+  const region = process.env.GUILD_ID && interaction.guildId === process.env.GUILD_ID
+    ? (interaction.user.id === '1480595747366768790'
+      ? 'AF'
+      : interaction.fields.getTextInputValue('region').trim())
+    : null;
+  if (!ign) return interaction.reply({ content: 'Enter your in-game name.', ephemeral: true });
+  if (process.env.GUILD_ID && interaction.guildId === process.env.GUILD_ID && !region) {
+    return interaction.reply({ content: 'Enter your region.', ephemeral: true });
+  }
+  try { await createTicket(interaction, client, state, test, ign, region); }
+  catch (error) {
+    return interaction.editReply({ content: 'Ticket creation failed. The slot was released; please try again or contact a Tier Tester.' }).catch(() => {});
+  }
+}
+
+export async function registerTierTestingInteractions(client) {
+  client.buttons.set('ibabw', { name: 'ibabw', execute: handleButton });
+  client.buttons.set('ticket', { name: 'ticket', execute: handleButton });
+  client.modals.set('ibabw', { name: 'ibabw', execute: handleModal });
+}
+
+export default commands;, '<@') });
+    } catch (error) {
+      logger.error('Manual Peak tier assignment failed:', error);
+      return interaction.editReply({ content: 'I could not assign that Peak role. Check the bot role hierarchy and Manage Roles permission.' });
+    }
   }
 
   if (name === 'tiertestinglogschannel') {
