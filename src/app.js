@@ -75,7 +75,7 @@ class TitanBot extends Client {
       }
       
       startupLog('Starting web server...');
-      this.startWebServer();
+      await this.startWebServer();
       
       startupLog('Loading commands...');
       await loadCommands(this);
@@ -110,7 +110,7 @@ class TitanBot extends Client {
     }
   }
 
-  startWebServer() {
+  async startWebServer() {
     const app = express();
     const configuredPort = Number(this.config.api?.port || process.env.PORT || 3000);
     const maxPortRetryAttempts = Number(process.env.PORT_RETRY_ATTEMPTS || 5);
@@ -183,10 +183,30 @@ class TitanBot extends Client {
       next();
     });
 
-    // Discord OAuth2 state, one-time exchange codes, and short-lived website sessions.
+    // OAuth state and one-time codes are intentionally short-lived and in-memory.
+    // Website sessions are persisted so bot restarts do not sign users out.
     const oauthStates = new Map();
     const oauthCodes = new Map();
     const webSessions = new Map();
+    const webSessionsKey = 'ibabw:website-sessions:v1';
+    try {
+      const savedSessions = await this.db?.get?.(webSessionsKey, {});
+      if (savedSessions && typeof savedSessions === 'object' && !Array.isArray(savedSessions)) {
+        for (const [token, session] of Object.entries(savedSessions)) {
+          if (session && session.expiresAt > Date.now() && session.profile?.id) webSessions.set(token, session);
+        }
+      }
+      logger.info(`Restored ${webSessions.size} active website session(s).`);
+    } catch (error) {
+      logger.error('Could not restore website sessions:', error);
+    }
+    const persistWebSessions = async () => {
+      const activeSessions = {};
+      for (const [token, session] of webSessions) {
+        if (session && session.expiresAt > Date.now()) activeSessions[token] = session;
+      }
+      await this.db.set(webSessionsKey, activeSessions);
+    };
     const frontendUrl = String(process.env.FRONTEND_URL || 'https://ibabw-tierz.vercel.app').trim().replace(/\/$/, '');
     const trustedFrontendOrigins = new Set([
       frontendUrl,
@@ -305,6 +325,7 @@ class TitanBot extends Client {
       if (!entry || entry.expiresAt < Date.now()) return res.status(401).json({ error: 'Login code expired. Please sign in again.' });
       const sessionToken = crypto.randomBytes(32).toString('hex');
       webSessions.set(sessionToken, { profile: entry.profile, expiresAt: Date.now() + authTtl });
+      await persistWebSessions();
       return res.json({ token: sessionToken, user: entry.profile });
     });
 
@@ -337,22 +358,25 @@ class TitanBot extends Client {
       }
       const sessionToken = crypto.randomBytes(32).toString('hex');
       webSessions.set(sessionToken, { profile, expiresAt: Date.now() + authTtl });
+      await persistWebSessions();
       return res.json({ token: sessionToken, user: profile });
     });
 
-    app.get('/auth/me', (req, res) => {
+    app.get('/auth/me', async (req, res) => {
       const token = String(req.headers.authorization || '').replace(/^Bearer\s+/i, '');
       const session = webSessions.get(token);
       if (!session || session.expiresAt < Date.now()) {
         webSessions.delete(token);
+        await persistWebSessions();
         return res.status(401).json({ error: 'Not signed in.' });
       }
       return res.json({ user: session.profile });
     });
 
-    app.post('/auth/logout', (req, res) => {
+    app.post('/auth/logout', async (req, res) => {
       const token = String(req.headers.authorization || '').replace(/^Bearer\s+/i, '');
       webSessions.delete(token);
+      await persistWebSessions();
       return res.status(204).end();
     });
 
@@ -360,7 +384,7 @@ class TitanBot extends Client {
     const getWebsiteAdminKey = guildId => 'guild:' + guildId + ':ibabw:website-admins';
     const getWebsiteTestersKey = guildId => 'guild:' + guildId + ':ibabw:website-testers';
     const getWebsiteSettingsKey = guildId => 'guild:' + guildId + ':ibabw:website-settings';
-    const getWebSession = req => {
+    const getWebSession = async req => {
       const token = String(req.headers.authorization || '').replace(/^Bearer\s+/i, '');
       const session = webSessions.get(token);
       if (!session || session.expiresAt < Date.now()) {
@@ -379,7 +403,7 @@ class TitanBot extends Client {
     };
     const requireWebsitePermission = permission => async (req, res, next) => {
       try {
-        const session = getWebSession(req);
+        const session = await getWebSession(req);
         if (!session) return res.status(401).json({ error: 'Not signed in.' });
         const access = await getWebPermissions(session);
         if (!access.permissions.includes(permission)) return res.status(403).json({ error: 'You do not have permission to perform this action.' });
@@ -393,7 +417,7 @@ class TitanBot extends Client {
     };
     app.get('/api/admin', async (req, res) => {
       try {
-        const session = getWebSession(req);
+        const session = await getWebSession(req);
         if (!session) return res.status(401).json({ error: 'Not signed in.' });
         const access = await getWebPermissions(session);
         if (!access.permissions.length) return res.status(403).json({ error: 'Admin access required.' });
