@@ -406,6 +406,37 @@ async function execute(interaction, _guildConfig, client) {
     if (!targetRole) return interaction.editReply({ content: `Role **${roleName}** was not found.` });
     if (targetRole.position >= interaction.guild.members.me.roles.highest.position) return interaction.editReply({ content: 'Move the tier role below the bot’s highest role first.' });
     const member = await interaction.guild.members.fetch(testee.id);
+    const tierOrder = ['HT1', 'LT1', 'HT2', 'LT2', 'HT3', 'LT3', 'HT4', 'LT4', 'HT5', 'LT5'];
+    const previousResults = state.logs.filter(entry =>
+      entry?.type === 'tier-result'
+      && String(entry.testeeId) === String(testee.id)
+      && String(entry.gamemode).toLowerCase() === gamemode.toLowerCase()
+      && tierOrder.includes(String(entry.tier).toUpperCase())
+    );
+    const previousBestTier = previousResults.reduce((best, entry) => {
+      const candidate = String(entry.tier).toUpperCase();
+      return !best || tierOrder.indexOf(candidate) < tierOrder.indexOf(best) ? candidate : best;
+    }, null);
+    let peakRoleMessage = '';
+    if (previousBestTier && tierOrder.indexOf(tier) > tierOrder.indexOf(previousBestTier)) {
+      const peakRoleName = `Peak ${previousBestTier} ${gamemode}`;
+      const peakRole = interaction.guild.roles.cache.find(role => role.name.toLowerCase() === peakRoleName.toLowerCase());
+      if (!peakRole) {
+        peakRoleMessage = ` Peak role **${peakRoleName}** is missing; run /peakrolescreate first.`;
+      } else if (peakRole.position >= interaction.guild.members.me.roles.highest.position) {
+        peakRoleMessage = ` Peak role **${peakRoleName}** is above the bot's highest role, so it could not be assigned.`;
+      } else {
+        const oldPeakRoles = interaction.guild.roles.cache.filter(role =>
+          role.name.toLowerCase().startsWith('peak ')
+          && role.name.toLowerCase().endsWith(` ${gamemode.toLowerCase()}`)
+          && role.id !== peakRole.id
+          && member.roles.cache.has(role.id)
+        );
+        if (oldPeakRoles.size) await member.roles.remove([...oldPeakRoles.keys()], 'Updating peak tier');
+        if (!member.roles.cache.has(peakRole.id)) await member.roles.add(peakRole, 'Player dropped below their previous best tier');
+        peakRoleMessage = ` Peak achieved: **${peakRoleName}**.`;
+      }
+    }
     const oldRoles = interaction.guild.roles.cache.filter(r => r.name.startsWith(`${gamemode} `) && r.id !== targetRole.id && member.roles.cache.has(r.id));
     if (oldRoles.size) await member.roles.remove([...oldRoles.keys()], 'Updated tier-test result');
     if (!member.roles.cache.has(targetRole.id)) await member.roles.add(targetRole, 'Tier-test result');
@@ -473,7 +504,7 @@ async function execute(interaction, _guildConfig, client) {
     } catch (storageError) {
       console.error('Tier result was logged but could not be copied into permanent tier storage; startup migration will retry:', storageError);
     }
-    return interaction.editReply({ content: `Assigned **${roleName}** to ${testee} and posted the result.` });
+    return interaction.editReply({ content: `Assigned **${roleName}** to ${testee} and posted the result.${peakRoleMessage}` });
   }
 
   if (name === 'blacklist') {
