@@ -375,7 +375,7 @@ async function execute(interaction, _guildConfig, client) {
         name: 'IBABW • Tier Testing',
         ...(client?.user ? { iconURL: client.user.displayAvatarURL({ size: 128 }) } : {})
       })
-      .setTitle(`⚔️  TIER RESULT · ${gamemode.toUpperCase()}`)
+      .setTitle(`⚔️  Tier Result · ${gamemode}`)
       .setDescription(`🏆 **${testee.tag}** has received a new tier result.`)
       .addFields(
         { name: '🧑‍⚖️  Tester', value: `<@${interaction.user.id}>`, inline: true },
