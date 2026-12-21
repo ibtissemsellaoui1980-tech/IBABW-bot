@@ -318,7 +318,7 @@ class TitanBot extends Client {
       }
     });
 
-    app.post('/auth/exchange', (req, res) => {
+    app.post('/auth/exchange', async (req, res) => {
       const code = String(req.body?.code || '');
       const entry = oauthCodes.get(code);
       oauthCodes.delete(code);
@@ -699,6 +699,7 @@ class TitanBot extends Client {
       const session = webSessions.get(token);
       if (!session || session.expiresAt < Date.now()) {
         webSessions.delete(token);
+        await persistWebSessions();
         return res.status(401).json({ error: 'Sign in with Discord to submit a leaderboard score.' });
       }
       const duration = Number(req.body?.duration);
