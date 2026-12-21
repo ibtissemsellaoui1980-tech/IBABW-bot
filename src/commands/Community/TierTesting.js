@@ -389,10 +389,42 @@ async function execute(interaction, _guildConfig, client) {
       .setFooter({ text: 'IBABW  •  Tier Testing' })
       .setTimestamp();
     await interaction.channel.send({ embeds: [resultEmbed], allowedMentions: { users: [...new Set([testee.id, interaction.user.id])] } });
-    await addLog(client, interaction.guildId, state, 'tier-result', interaction.user.id, {
+    const resultLog = await addLog(client, interaction.guildId, state, 'tier-result', interaction.user.id, {
       testeeId: testee.id, testeeTag: testee.tag, gamemode, tier, score: score.replace(/\s+/g, ''), roleId: targetRole.id,
       roleName: targetRole.name, previousTierRoles: oldRoles.map(r => r.id), comment
     });
+    try {
+      const modeMap = { Sword: 'Sword', Enchant: 'Enchant', Pot: 'Pot', Soup: 'Soup', UHC: 'UHC', Hole: 'Hole', Skywars: 'SWS', Bedwars: 'BWS', SWS: 'SWS', BWS: 'BWS', Combo: 'Combo' };
+      const normalizedGamemode = modeMap[gamemode];
+      const resultTime = Date.parse(resultLog.timestamp || new Date().toISOString());
+      const regionEntry = state.logs
+        .filter(entry => entry?.type === 'ticket-created'
+          && String(entry.actorId) === String(testee.id)
+          && modeMap[entry.gamemode] === normalizedGamemode
+          && entry.region
+          && Date.parse(entry.timestamp || 0) <= resultTime)
+        .sort((a, b) => Date.parse(b.timestamp || 0) - Date.parse(a.timestamp || 0))[0];
+      const recordsKey = 'guild:' + interaction.guildId + ':ibabw:tier-records:v1';
+      const stored = await client.db.get(recordsKey, { version: 1, records: [] });
+      const records = Array.isArray(stored?.records) ? stored.records : [];
+      records.push({
+        id: String(resultLog.id),
+        sourceLogId: String(resultLog.id),
+        guildId: String(interaction.guildId),
+        playerId: String(testee.id),
+        player: String(testee.tag),
+        gamemode: normalizedGamemode || gamemode,
+        tier,
+        score: score.replace(/\s+/g, ''),
+        region: String(regionEntry?.region || ''),
+        testerId: String(interaction.user.id),
+        updatedAt: resultLog.timestamp || new Date().toISOString(),
+        comment
+      });
+      await client.db.set(recordsKey, { version: 1, records });
+    } catch (storageError) {
+      console.error('Tier result was logged but could not be copied into permanent tier storage; startup migration will retry:', storageError);
+    }
     return interaction.editReply({ content: `Assigned **${roleName}** to ${testee} and posted the result.` });
   }
 
