@@ -640,6 +640,66 @@ class TitanBot extends Client {
         return res.status(500).json({ error: 'Could not load tier rankings.' });
       }
     });
+    // Public all-time CPS leaderboards, with one personal best per duration.
+    const cpsLeaderboardKey = 'ibabw:cps-leaderboards:v1';
+    app.get('/api/cps/leaderboard', async (req, res) => {
+      const duration = Number(req.query.duration);
+      const allowedDurations = [1, 2, 5, 10, 15, 30, 60, 100];
+      if (!allowedDurations.includes(duration)) return res.status(400).json({ error: 'Choose a valid CPS test duration.' });
+      try {
+        const stored = await this.db?.get?.(cpsLeaderboardKey, {});
+        const entries = stored && typeof stored === 'object' ? Object.values(stored) : [];
+        const results = entries
+          .filter(entry => Number(entry.duration) === duration && entry.userId && Number.isFinite(Number(entry.cps)))
+          .sort((a, b) => Number(b.cps) - Number(a.cps) || String(a.updatedAt).localeCompare(String(b.updatedAt)))
+          .slice(0, 100)
+          .map((entry, index) => ({ rank: index + 1, userId: String(entry.userId), displayName: String(entry.displayName || 'Discord user'), avatarUrl: entry.avatarUrl || null, duration, clicks: Number(entry.clicks), cps: Number(entry.cps), updatedAt: entry.updatedAt }));
+        return res.set('Cache-Control', 'public, max-age=10, stale-while-revalidate=20').json({ duration, total: results.length, results });
+      } catch (error) {
+        logger.error('Could not load CPS leaderboard:', error);
+        return res.status(500).json({ error: 'Could not load the CPS leaderboard.' });
+      }
+    });
+    app.post('/api/cps/score', async (req, res) => {
+      const token = String(req.headers.authorization || '').replace(/^Bearer\\s+/i, '');
+      const session = webSessions.get(token);
+      if (!session || session.expiresAt < Date.now()) {
+        webSessions.delete(token);
+        return res.status(401).json({ error: 'Sign in with Discord to submit a leaderboard score.' });
+      }
+      const duration = Number(req.body?.duration);
+      const clicks = Number(req.body?.clicks);
+      const allowedDurations = [1, 2, 5, 10, 15, 30, 60, 100];
+      if (!allowedDurations.includes(duration) || !Number.isSafeInteger(clicks) || clicks < 1 || clicks > duration * 30) {
+        return res.status(400).json({ error: 'Invalid CPS result.' });
+      }
+      const userId = String(session.profile.id || '');
+      if (!/^\\d{15,22}$/.test(userId)) return res.status(401).json({ error: 'Your Discord session is invalid. Please sign in again.' });
+      try {
+        const stored = await this.db.get(cpsLeaderboardKey, {});
+        const scores = stored && typeof stored === 'object' && !Array.isArray(stored) ? stored : {};
+        const key = duration + ':' + userId;
+        const cps = Number((clicks / duration).toFixed(3));
+        const previous = scores[key];
+        if (!previous || cps > Number(previous.cps)) {
+          scores[key] = {
+            userId,
+            displayName: String(session.profile.displayName || session.profile.username || 'Discord user').slice(0, 80),
+            avatarUrl: session.profile.avatarUrl || null,
+            duration,
+            clicks,
+            cps,
+            updatedAt: new Date().toISOString()
+          };
+          await this.db.set(cpsLeaderboardKey, scores);
+        }
+        return res.json({ success: true, personalBest: scores[key], improved: !previous || cps > Number(previous.cps) });
+      } catch (error) {
+        logger.error('Could not save CPS leaderboard score:', error);
+        return res.status(500).json({ error: 'Could not save your CPS score.' });
+      }
+    });
+
     app.get('/', (req, res) => {
       res.status(200).json({ 
         message: 'TitanBot System Online',
