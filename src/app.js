@@ -591,12 +591,20 @@ class TitanBot extends Client {
           if (entry?.type !== 'tier-result' || String(entry.guildId) !== guildId || !entry.testeeId || !entry.testeeTag || !entry.tier || !modeMap[entry.gamemode]) continue;
           const gamemode = modeMap[entry.gamemode];
           const key = String(entry.testeeId) + ':' + gamemode;
+          const regionEntry = logs
+            .filter(log => log?.type === 'ticket-created'
+              && String(log.actorId) === String(entry.testeeId)
+              && modeMap[log.gamemode] === gamemode
+              && log.region
+              && Date.parse(log.timestamp || 0) <= Date.parse(entry.timestamp || 0))
+            .sort((a, b) => Date.parse(b.timestamp || 0) - Date.parse(a.timestamp || 0))[0];
           const record = {
             playerId: String(entry.testeeId),
             player: String(entry.testeeTag),
             gamemode,
             tier: String(entry.tier).toUpperCase(),
             score: String(entry.score || ''),
+            region: String(regionEntry?.region || ''),
             testerId: String(entry.actorId || ''),
             updatedAt: entry.timestamp || null
           };
