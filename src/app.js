@@ -81,6 +81,58 @@ class TitanBot extends Client {
         }
       }
 
+      // Keep the tier website records independent from the capped operational audit log.
+      const tierRecordsGuildId = String(process.env.GUILD_ID || '').trim();
+      if (tierRecordsGuildId) {
+        try {
+          const logKey = 'guild:' + tierRecordsGuildId + ':ibabw:tier-testing';
+          const recordsKey = 'guild:' + tierRecordsGuildId + ':ibabw:tier-records:v1';
+          const tierState = await this.db.get(logKey, null);
+          const storedRecords = await this.db.get(recordsKey, { version: 1, records: [] });
+          const records = Array.isArray(storedRecords?.records) ? storedRecords.records : [];
+          const knownLogIds = new Set(records.map(record => String(record.sourceLogId || record.id || '')));
+          const modeMap = { Sword: 'Sword', Enchant: 'Enchant', Pot: 'Pot', Soup: 'Soup', UHC: 'UHC', Hole: 'Hole', Skywars: 'SWS', Bedwars: 'BWS', SWS: 'SWS', BWS: 'BWS', Combo: 'Combo' };
+          let migrated = 0;
+          for (const entry of tierState?.logs || []) {
+            if (entry?.type !== 'tier-result' || String(entry.guildId) !== tierRecordsGuildId || !entry.testeeId || !entry.tier || !modeMap[entry.gamemode]) continue;
+            const sourceLogId = String(entry.id || '');
+            if (sourceLogId && knownLogIds.has(sourceLogId)) continue;
+            const gamemode = modeMap[entry.gamemode];
+            const regionEntry = (tierState.logs || [])
+              .filter(log => log?.type === 'ticket-created'
+                && String(log.actorId) === String(entry.testeeId)
+                && modeMap[log.gamemode] === gamemode
+                && log.region
+                && Date.parse(log.timestamp || 0) <= Date.parse(entry.timestamp || 0))
+              .sort((a, b) => Date.parse(b.timestamp || 0) - Date.parse(a.timestamp || 0))[0];
+            records.push({
+              id: sourceLogId || crypto.randomUUID(),
+              sourceLogId: sourceLogId || null,
+              guildId: tierRecordsGuildId,
+              playerId: String(entry.testeeId),
+              player: String(entry.testeeTag || entry.testeeId),
+              gamemode,
+              tier: String(entry.tier).toUpperCase(),
+              score: String(entry.score || ''),
+              region: String(entry.region || regionEntry?.region || ''),
+              testerId: String(entry.actorId || ''),
+              updatedAt: entry.timestamp || new Date().toISOString(),
+              comment: String(entry.comment || '')
+            });
+            if (sourceLogId) knownLogIds.add(sourceLogId);
+            migrated++;
+          }
+          if (migrated || !Array.isArray(storedRecords?.records)) {
+            await this.db.set(recordsKey, { version: 1, records });
+            startupLog(`Migrated ${migrated} existing tier result(s) into permanent tier records.`);
+          } else {
+            startupLog(`Permanent tier records loaded: ${records.length}.`);
+          }
+        } catch (error) {
+          logger.error('Could not migrate existing tier results into permanent storage:', error);
+        }
+      }
+
       // Check database status and report
       const dbStatus = this.db.getStatus();
       if (dbStatus.isDegraded) {
@@ -500,10 +552,11 @@ class TitanBot extends Client {
       const region = String(req.body?.region ?? '').trim().slice(0, 30);
       if (!/^\d{15,22}$/.test(playerId) || !gamemode || !/^(HT|LT)[1-5]$/.test(tier)) return res.status(400).json({ error: 'Invalid player, gamemode, or tier.' });
       try {
-        const key = 'guild:' + guildId + ':ibabw:tier-testing';
-        const state = await this.db.get(key, null);
-        if (!state || !Array.isArray(state.logs)) return res.status(404).json({ error: 'Tier records were not found.' });
-        const matches = state.logs.filter(entry => entry?.type === 'tier-result' && String(entry.guildId) === guildId && String(entry.testeeId) === playerId && ({ Sword: 'Sword', Enchant: 'Enchant', Pot: 'Pot', Soup: 'Soup', UHC: 'UHC', Hole: 'Hole', Skywars: 'SWS', Bedwars: 'BWS', SWS: 'SWS', BWS: 'BWS', Combo: 'Combo' }[entry.gamemode] === gamemode)).sort((a,b) => Date.parse(b.timestamp || 0) - Date.parse(a.timestamp || 0));
+        const key = 'guild:' + guildId + ':ibabw:tier-records:v1';
+        const stored = await this.db.get(key, { version: 1, records: [] });
+        const records = Array.isArray(stored?.records) ? stored.records : [];
+        const matches = records.filter(record => String(record.guildId) === guildId && String(record.playerId) === playerId && record.gamemode === gamemode)
+          .sort((a, b) => Date.parse(b.updatedAt || 0) - Date.parse(a.updatedAt || 0));
         if (!matches.length) return res.status(404).json({ error: 'Tier record not found.' });
         const target = matches[0];
         target.tier = tier;
@@ -511,7 +564,8 @@ class TitanBot extends Client {
         target.region = region;
         target.websiteEditedBy = req.websiteSession.profile.id;
         target.websiteEditedAt = new Date().toISOString();
-        await this.db.set(key, state);
+        await this.db.set(key, { version: 1, records });
+        tierRankingCache = { expiresAt: 0, payload: null };
         return res.json({ success: true });
       } catch (error) {
         logger.error('Could not update website tier record:', error);
@@ -524,13 +578,12 @@ class TitanBot extends Client {
       const gamemode = String(req.params.gamemode || '');
       const key = 'guild:' + guildId + ':ibabw:tier-testing';
       try {
-        const state = await this.db.get(key, null);
-        if (!state || !Array.isArray(state.logs)) return res.status(404).json({ error: 'Tier records were not found.' });
-        const modeMap = { Sword: 'Sword', Enchant: 'Enchant', Pot: 'Pot', Soup: 'Soup', UHC: 'UHC', Hole: 'Hole', Skywars: 'SWS', Bedwars: 'BWS', SWS: 'SWS', BWS: 'BWS', Combo: 'Combo' };
-        const before = state.logs.length;
-        state.logs = state.logs.filter(entry => !(entry?.type === 'tier-result' && String(entry.guildId) === guildId && String(entry.testeeId) === playerId && modeMap[entry.gamemode] === gamemode));
-        if (state.logs.length === before) return res.status(404).json({ error: 'Tier record not found.' });
-        await this.db.set(key, state);
+        const stored = await this.db.get(key, { version: 1, records: [] });
+        const records = Array.isArray(stored?.records) ? stored.records : [];
+        const remaining = records.filter(record => !(String(record.guildId) === guildId && String(record.playerId) === playerId && record.gamemode === gamemode));
+        if (remaining.length === records.length) return res.status(404).json({ error: 'Tier record not found.' });
+        await this.db.set(key, { version: 1, records: remaining });
+        tierRankingCache = { expiresAt: 0, payload: null };
         return res.json({ success: true });
       } catch (error) {
         logger.error('Could not delete website tier record:', error);
@@ -543,13 +596,19 @@ class TitanBot extends Client {
       const displayName = String(req.body?.displayName || '').trim().slice(0, 80);
       if (!/^\d{15,22}$/.test(playerId) || !displayName) return res.status(400).json({ error: 'Enter a valid player ID and display name.' });
       try {
-        const key = 'guild:' + guildId + ':ibabw:tier-testing';
-        const state = await this.db.get(key, null);
-        if (!state || !Array.isArray(state.logs)) return res.status(404).json({ error: 'Player records were not found.' });
+        const key = 'guild:' + guildId + ':ibabw:tier-records:v1';
+        const stored = await this.db.get(key, { version: 1, records: [] });
+        const records = Array.isArray(stored?.records) ? stored.records : [];
         let changed = 0;
-        for (const entry of state.logs) if (entry?.type === 'tier-result' && String(entry.guildId) === guildId && String(entry.testeeId) === playerId) { entry.testeeTag = displayName; changed++; }
+        for (const record of records) {
+          if (String(record.guildId) === guildId && String(record.playerId) === playerId) {
+            record.player = displayName;
+            changed++;
+          }
+        }
         if (!changed) return res.status(404).json({ error: 'Player not found.' });
-        await this.db.set(key, state);
+        await this.db.set(key, { version: 1, records });
+        tierRankingCache = { expiresAt: 0, payload: null };
         return res.json({ success: true, updated: changed });
       } catch (error) {
         logger.error('Could not update website player:', error);
@@ -631,31 +690,22 @@ class TitanBot extends Client {
       }
 
       try {
-        const state = await this.db?.get?.('guild:' + guildId + ':ibabw:tier-testing', null);
-        const logs = Array.isArray(state?.logs) ? state.logs : [];
-        const modeMap = { Sword: 'Sword', Enchant: 'Enchant', Pot: 'Pot', Soup: 'Soup', UHC: 'UHC', Hole: 'Hole', Skywars: 'SWS', Bedwars: 'BWS', SWS: 'SWS', BWS: 'BWS', Combo: 'Combo' };
+        const stored = await this.db?.get?.('guild:' + guildId + ':ibabw:tier-records:v1', { version: 1, records: [] });
+        const records = Array.isArray(stored?.records) ? stored.records : [];
         const latest = new Map();
 
-        for (const entry of logs) {
-          if (entry?.type !== 'tier-result' || String(entry.guildId) !== guildId || !entry.testeeId || !entry.testeeTag || !entry.tier || !modeMap[entry.gamemode]) continue;
-          const gamemode = modeMap[entry.gamemode];
-          const key = String(entry.testeeId) + ':' + gamemode;
-          const regionEntry = logs
-            .filter(log => log?.type === 'ticket-created'
-              && String(log.actorId) === String(entry.testeeId)
-              && modeMap[log.gamemode] === gamemode
-              && log.region
-              && Date.parse(log.timestamp || 0) <= Date.parse(entry.timestamp || 0))
-            .sort((a, b) => Date.parse(b.timestamp || 0) - Date.parse(a.timestamp || 0))[0];
+        for (const entry of records) {
+          if (String(entry.guildId) !== guildId || !entry.playerId || !entry.player || !entry.tier || !entry.gamemode) continue;
+          const key = String(entry.playerId) + ':' + String(entry.gamemode);
           const record = {
-            playerId: String(entry.testeeId),
-            player: String(entry.testeeTag),
-            gamemode,
+            playerId: String(entry.playerId),
+            player: String(entry.player),
+            gamemode: String(entry.gamemode),
             tier: String(entry.tier).toUpperCase(),
             score: String(entry.score || ''),
-            region: String(entry.region || regionEntry?.region || ''),
-            testerId: String(entry.actorId || ''),
-            updatedAt: entry.timestamp || null
+            region: String(entry.region || ''),
+            testerId: String(entry.testerId || ''),
+            updatedAt: entry.updatedAt || null
           };
           const previous = latest.get(key);
           if (!previous || Date.parse(record.updatedAt || 0) >= Date.parse(previous.updatedAt || 0)) latest.set(key, record);
@@ -679,7 +729,7 @@ class TitanBot extends Client {
 
         const payload = {
           guildId,
-          totalResults: logs.filter(entry => entry?.type === 'tier-result' && String(entry.guildId) === guildId).length,
+          totalResults: records.filter(entry => String(entry.guildId) === guildId).length,
           players: new Set(results.map(entry => entry.playerId)).size,
           results
         };
