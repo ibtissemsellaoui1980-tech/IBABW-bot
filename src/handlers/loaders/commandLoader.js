@@ -133,9 +133,25 @@ export async function loadCommands(client) {
     return client.commands;
 }
 
+const TIER_TESTING_COMMAND_NAMES = new Set([
+    'tiertestinglogschannel',
+    'tiertesterrole',
+    'tiertestpingrole',
+    'ticketcategory',
+    'tiertestlimit',
+    'tiertest',
+    'givetier',
+    'peakrolescreate',
+    'peaktier',
+    'blacklist',
+    'tiertestinglogs',
+    'tierhistory',
+    'closetest',
+    'reseteveryonetier'
+]);
+
 function isTierTestingCommand(command) {
-    const filePath = String(command?.filePath || '');
-    return filePath.split(/[\\/]/).slice(-2).join('/') === 'Community/TierTesting.js';
+    return TIER_TESTING_COMMAND_NAMES.has(String(command?.data?.name || '').toLowerCase());
 }
 
 function collectCommandPayloads(client) {
