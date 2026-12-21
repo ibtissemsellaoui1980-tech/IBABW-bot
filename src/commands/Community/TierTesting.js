@@ -64,6 +64,7 @@ const commands = [
   { data: command('tiertestlimit', 'Set the daily tier-test announcement limit per tester.', [integer('limit', 'Announcements per day', true, 1, 100)]), execute },
   { data: command('tiertest', 'Publish a tier-test announcement with ticket slots.', [str('gamemode', 'Gamemode', true, gamemodeChoices), integer('ticket', 'Maximum number of tickets', true, 1, 100)]), execute },
   { data: command('givetier', 'Submit a tier result and assign the matching role.', [user('testee', 'Player who was tested'), str('gamemode', 'Gamemode', true, gamemodeChoices), str('tier', 'Tier (for example LT2)'), str('score', 'Test score (for example 5-3)'), str('comment', 'Short test comment')]), execute },
+  { data: command('peakrolescreate', 'Create Peak tier roles for all gamemodes.'), execute },
   { data: command('blacklist', 'Manage who can open tier-test tickets.', [
     str('action', 'Blacklist action', true, ['add','remove','list'].map(value => ({ name: value, value }))),
     user('user', 'User to add or remove', false), str('reason', 'Reason for the blacklist', false),
@@ -299,6 +300,31 @@ async function execute(interaction, _guildConfig, client) {
   const name = interaction.commandName;
   const admin = interaction.memberPermissions?.has(PermissionFlagsBits.Administrator);
   const tester = isTester(interaction, state);
+
+  if (name === 'peakrolescreate') {
+    if (!admin) return interaction.reply({ content: 'Administrator permission required.', ephemeral: true });
+    if (!interaction.guild.members.me?.permissions.has(PermissionFlagsBits.ManageRoles)) {
+      return interaction.reply({ content: 'I need Manage Roles permission.', ephemeral: true });
+    }
+    await interaction.deferReply({ ephemeral: true });
+    const tiers = ['HT1', 'LT1', 'HT2', 'LT2', 'HT3', 'LT3', 'HT4', 'LT4', 'HT5', 'LT5'];
+    const names = GAMEMODES.flatMap(mode => tiers.map(tier => `Peak ${tier} ${mode}`));
+    let created = 0, skipped = 0, failed = 0;
+    for (const roleName of names) {
+      if (interaction.guild.roles.cache.some(role => role.name.toLowerCase() === roleName.toLowerCase())) {
+        skipped++;
+        continue;
+      }
+      try {
+        await interaction.guild.roles.create({ name: roleName, reason: 'Create Peak tier roles' });
+        created++;
+      } catch (error) {
+        failed++;
+        logger.error(`Peak role creation failed for ${roleName}:`, error);
+      }
+    }
+    return interaction.editReply({ content: `Peak roles finished. Created: **${created}** · Existing: **${skipped}** · Failed: **${failed}** · Total: **${names.length}**` });
+  }
 
   if (name === 'tiertestinglogschannel') {
     if (!admin) return interaction.reply({ content: 'Only server administrators can configure the tier-testing log channel.', ephemeral: true });
