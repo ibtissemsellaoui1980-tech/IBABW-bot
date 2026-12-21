@@ -122,7 +122,19 @@ class TitanBot extends Client {
             if (sourceLogId) knownLogIds.add(sourceLogId);
             migrated++;
           }
-          if (migrated || !Array.isArray(storedRecords?.records)) {
+          // Normalize every stored region and force the owner's region to AF, including
+          // records migrated by an earlier version of this migration.
+          let normalized = false;
+          for (const record of records) {
+            const desiredRegion = String(record.playerId) === '1480595747366768790'
+              ? 'AF'
+              : String(record.region || '').trim().toUpperCase();
+            if (record.region !== desiredRegion) {
+              record.region = desiredRegion;
+              normalized = true;
+            }
+          }
+          if (migrated || normalized || !Array.isArray(storedRecords?.records)) {
             await this.db.set(recordsKey, { version: 1, records });
             startupLog(`Migrated ${migrated} existing tier result(s) into permanent tier records.`);
           } else {
@@ -549,7 +561,7 @@ class TitanBot extends Client {
       const gamemode = modeMap[req.params.gamemode];
       const tier = String(req.body?.tier || '').toUpperCase();
       const score = String(req.body?.score ?? '').slice(0, 40);
-      const region = String(req.body?.region ?? '').trim().slice(0, 30);
+      const region = String(req.body?.region ?? '').trim().toUpperCase().slice(0, 30);
       if (!/^\d{15,22}$/.test(playerId) || !gamemode || !/^(HT|LT)[1-5]$/.test(tier)) return res.status(400).json({ error: 'Invalid player, gamemode, or tier.' });
       try {
         const key = 'guild:' + guildId + ':ibabw:tier-records:v1';
@@ -703,7 +715,7 @@ class TitanBot extends Client {
             gamemode: String(entry.gamemode),
             tier: String(entry.tier).toUpperCase(),
             score: String(entry.score || ''),
-            region: String(entry.region || ''),
+            region: String(entry.playerId) === '1480595747366768790' ? 'AF' : String(entry.region || '').trim().toUpperCase(),
             testerId: String(entry.testerId || ''),
             updatedAt: entry.updatedAt || null
           };
