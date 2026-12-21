@@ -414,7 +414,7 @@ class TitanBot extends Client {
       const guildId = String(process.env.GUILD_ID || '').trim();
       const userId = String(req.params.userId || '').trim();
       const permissions = Array.isArray(req.body?.permissions) ? req.body.permissions.filter(value => websitePermissions.includes(value)) : [];
-      if (!/^\\d{15,22}$/.test(userId) || userId === '1480595747366768790') return res.status(400).json({ error: 'Invalid or protected Discord user ID.' });
+      if (!/^\d{15,22}$/.test(userId) || userId === '1480595747366768790') return res.status(400).json({ error: 'Invalid or protected Discord user ID.' });
       try {
         const key = getWebsiteAdminKey(guildId);
         const admins = await this.db.get(key, {});
@@ -430,7 +430,7 @@ class TitanBot extends Client {
     app.put('/api/admin/testers/:userId', requireWebsitePermission('manageTesters'), async (req, res) => {
       const guildId = String(process.env.GUILD_ID || '').trim();
       const userId = String(req.params.userId || '').trim();
-      if (!/^\\d{15,22}$/.test(userId)) return res.status(400).json({ error: 'Enter a valid Discord user ID.' });
+      if (!/^\d{15,22}$/.test(userId)) return res.status(400).json({ error: 'Enter a valid Discord user ID.' });
       try {
         const key = getWebsiteTestersKey(guildId);
         const testers = await this.db.get(key, []);
@@ -450,7 +450,7 @@ class TitanBot extends Client {
       const gamemode = modeMap[req.params.gamemode];
       const tier = String(req.body?.tier || '').toUpperCase();
       const score = String(req.body?.score ?? '').slice(0, 40);
-      if (!/^\\d{15,22}$/.test(playerId) || !gamemode || !/^(HT|LT)[1-5]$/.test(tier)) return res.status(400).json({ error: 'Invalid player, gamemode, or tier.' });
+      if (!/^\d{15,22}$/.test(playerId) || !gamemode || !/^(HT|LT)[1-5]$/.test(tier)) return res.status(400).json({ error: 'Invalid player, gamemode, or tier.' });
       try {
         const key = 'guild:' + guildId + ':ibabw:tier-testing';
         const state = await this.db.get(key, null);
@@ -492,7 +492,7 @@ class TitanBot extends Client {
       const guildId = String(process.env.GUILD_ID || '').trim();
       const playerId = String(req.params.playerId || '').trim();
       const displayName = String(req.body?.displayName || '').trim().slice(0, 80);
-      if (!/^\\d{15,22}$/.test(playerId) || !displayName) return res.status(400).json({ error: 'Enter a valid player ID and display name.' });
+      if (!/^\d{15,22}$/.test(playerId) || !displayName) return res.status(400).json({ error: 'Enter a valid player ID and display name.' });
       try {
         const key = 'guild:' + guildId + ':ibabw:tier-testing';
         const state = await this.db.get(key, null);
@@ -661,7 +661,7 @@ class TitanBot extends Client {
       }
     });
     app.post('/api/cps/score', async (req, res) => {
-      const token = String(req.headers.authorization || '').replace(/^Bearer\\s+/i, '');
+      const token = String(req.headers.authorization || '').replace(/^Bearer\s+/i, '');
       const session = webSessions.get(token);
       if (!session || session.expiresAt < Date.now()) {
         webSessions.delete(token);
@@ -674,7 +674,7 @@ class TitanBot extends Client {
         return res.status(400).json({ error: 'Invalid CPS result.' });
       }
       const userId = String(session.profile.id || '');
-      if (!/^\\d{15,22}$/.test(userId)) return res.status(401).json({ error: 'Your Discord session is invalid. Please sign in again.' });
+      if (!/^\d{15,22}$/.test(userId)) return res.status(401).json({ error: 'Your Discord session is invalid. Please sign in again.' });
       try {
         const stored = await this.db.get(cpsLeaderboardKey, {});
         const scores = stored && typeof stored === 'object' && !Array.isArray(stored) ? stored : {};
