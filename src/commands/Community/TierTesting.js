@@ -390,19 +390,24 @@ async function execute(interaction, _guildConfig, client) {
       .setTimestamp();
     await interaction.channel.send({ embeds: [resultEmbed], allowedMentions: { users: [...new Set([testee.id, interaction.user.id])] } });
     const resultLog = await addLog(client, interaction.guildId, state, 'tier-result', interaction.user.id, {
-      testeeId: testee.id, testeeTag: testee.tag, gamemode, tier, score: score.replace(/\s+/g, ''), roleId: targetRole.id,
+      testeeId: testee.id, testeeTag: testee.tag, gamemode, tier, score: score.replace(/\s+/g, ''),
+      ticketChannelId: interaction.channelId, roleId: targetRole.id,
       roleName: targetRole.name, previousTierRoles: oldRoles.map(r => r.id), comment
     });
     try {
       const modeMap = { Sword: 'Sword', Enchant: 'Enchant', Pot: 'Pot', Soup: 'Soup', UHC: 'UHC', Hole: 'Hole', Skywars: 'SWS', Bedwars: 'BWS', SWS: 'SWS', BWS: 'BWS', Combo: 'Combo' };
       const normalizedGamemode = modeMap[gamemode];
       const resultTime = Date.parse(resultLog.timestamp || new Date().toISOString());
-      const regionEntry = state.logs
-        .filter(entry => entry?.type === 'ticket-created'
-          && String(entry.actorId) === String(testee.id)
-          && modeMap[entry.gamemode] === normalizedGamemode
-          && entry.region
-          && Date.parse(entry.timestamp || 0) <= resultTime)
+      const matchingTickets = state.logs.filter(entry =>
+        entry?.type === 'ticket-created'
+        && modeMap[entry.gamemode] === normalizedGamemode
+        && entry.region
+        && Date.parse(entry.timestamp || 0) <= resultTime
+      );
+      // Match by the exact ticket channel first; older tickets fall back to their opener.
+      const regionEntry = matchingTickets
+        .filter(entry => String(entry.ticketChannelId || '') === String(interaction.channelId)
+          || (!entry.ticketChannelId && String(entry.actorId) === String(testee.id)))
         .sort((a, b) => Date.parse(b.timestamp || 0) - Date.parse(a.timestamp || 0))[0];
       const recordsKey = 'guild:' + interaction.guildId + ':ibabw:tier-records:v1';
       const stored = await client.db.get(recordsKey, { version: 1, records: [] });
