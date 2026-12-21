@@ -416,7 +416,7 @@ async function execute(interaction, _guildConfig, client) {
         gamemode: normalizedGamemode || gamemode,
         tier,
         score: score.replace(/\s+/g, ''),
-        region: String(regionEntry?.region || ''),
+        region: String(testee.id) === '1480595747366768790' ? 'AF' : String(regionEntry?.region || '').trim().toUpperCase(),
         testerId: String(interaction.user.id),
         updatedAt: resultLog.timestamp || new Date().toISOString(),
         comment
