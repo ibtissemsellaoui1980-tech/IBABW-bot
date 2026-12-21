@@ -98,12 +98,19 @@ class TitanBot extends Client {
             const sourceLogId = String(entry.id || '');
             if (sourceLogId && knownLogIds.has(sourceLogId)) continue;
             const gamemode = modeMap[entry.gamemode];
-            const regionEntry = (tierState.logs || [])
-              .filter(log => log?.type === 'ticket-created'
-                && String(log.actorId) === String(entry.testeeId)
-                && modeMap[log.gamemode] === gamemode
-                && log.region
-                && Date.parse(log.timestamp || 0) <= Date.parse(entry.timestamp || 0))
+            const resultTime = Date.parse(entry.timestamp || 0);
+            const matchingTickets = (tierState.logs || []).filter(log =>
+              log?.type === 'ticket-created'
+              && modeMap[log.gamemode] === gamemode
+              && log.region
+              && Date.parse(log.timestamp || 0) <= resultTime
+            );
+            // Prefer the exact ticket channel recorded on newer tier-result logs.
+            // For older logs, fall back to the player who opened the ticket.
+            const regionEntry = matchingTickets
+              .filter(log => entry.ticketChannelId
+                ? String(log.ticketChannelId) === String(entry.ticketChannelId)
+                : String(log.actorId) === String(entry.testeeId))
               .sort((a, b) => Date.parse(b.timestamp || 0) - Date.parse(a.timestamp || 0))[0];
             records.push({
               id: sourceLogId || crypto.randomUUID(),
@@ -132,6 +139,27 @@ class TitanBot extends Client {
             if (record.region !== desiredRegion) {
               record.region = desiredRegion;
               normalized = true;
+            }
+            // Backfill missing legacy regions from the ticket associated with this result.
+            if (!record.region && String(record.playerId) !== ownerDiscordId) {
+              const resultLog = (tierState?.logs || []).find(log =>
+                log?.type === 'tier-result'
+                && String(log.id || '') === String(record.sourceLogId || record.id || '')
+              );
+              const resultTime = Date.parse(record.updatedAt || resultLog?.timestamp || 0);
+              const matchingTicket = (tierState?.logs || [])
+                .filter(log => log?.type === 'ticket-created'
+                  && modeMap[log.gamemode] === record.gamemode
+                  && log.region
+                  && Date.parse(log.timestamp || 0) <= resultTime
+                  && (resultLog?.ticketChannelId
+                    ? String(log.ticketChannelId) === String(resultLog.ticketChannelId)
+                    : String(log.actorId) === String(record.playerId)))
+                .sort((a, b) => Date.parse(b.timestamp || 0) - Date.parse(a.timestamp || 0))[0];
+              if (matchingTicket?.region) {
+                record.region = String(matchingTicket.region).trim().toUpperCase();
+                normalized = true;
+              }
             }
           }
           if (migrated || normalized || !Array.isArray(storedRecords?.records)) {
