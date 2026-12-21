@@ -576,7 +576,7 @@ class TitanBot extends Client {
       const guildId = String(process.env.GUILD_ID || '').trim();
       const playerId = String(req.params.playerId || '').trim();
       const gamemode = String(req.params.gamemode || '');
-      const key = 'guild:' + guildId + ':ibabw:tier-testing';
+      const key = 'guild:' + guildId + ':ibabw:tier-records:v1';
       try {
         const stored = await this.db.get(key, { version: 1, records: [] });
         const records = Array.isArray(stored?.records) ? stored.records : [];
