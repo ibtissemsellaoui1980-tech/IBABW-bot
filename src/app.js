@@ -732,15 +732,22 @@ class TitanBot extends Client {
         const stored = await this.db?.get?.('guild:' + guildId + ':ibabw:tier-records:v1', { version: 1, records: [] });
         const records = Array.isArray(stored?.records) ? stored.records : [];
         const latest = new Map();
+        const peakTiers = new Map();
+        const tierOrder = ['HT1', 'LT1', 'HT2', 'LT2', 'HT3', 'LT3', 'HT4', 'LT4', 'HT5', 'LT5'];
 
         for (const entry of records) {
           if (String(entry.guildId) !== guildId || !entry.playerId || !entry.player || !entry.tier || !entry.gamemode) continue;
           const key = String(entry.playerId) + ':' + String(entry.gamemode);
+          const tier = String(entry.tier).toUpperCase();
+          if (!tierOrder.includes(tier)) continue;
+          const previousPeak = peakTiers.get(key);
+          if (!previousPeak || tierOrder.indexOf(tier) < tierOrder.indexOf(previousPeak)) peakTiers.set(key, tier);
           const record = {
             playerId: String(entry.playerId),
             player: String(entry.player),
             gamemode: String(entry.gamemode),
-            tier: String(entry.tier).toUpperCase(),
+            tier,
+            peakTier: peakTiers.get(key),
             score: String(entry.score || ''),
             region: String(entry.playerId) === '1480595747366768790' ? 'AF' : String(entry.region || '').trim().toUpperCase(),
             testerId: String(entry.testerId || ''),
@@ -749,6 +756,7 @@ class TitanBot extends Client {
           const previous = latest.get(key);
           if (!previous || Date.parse(record.updatedAt || 0) >= Date.parse(previous.updatedAt || 0)) latest.set(key, record);
         }
+        for (const [key, record] of latest) record.peakTier = peakTiers.get(key) || record.tier;
 
         const guild = this.guilds.cache.get(guildId);
         const results = [...latest.values()]
