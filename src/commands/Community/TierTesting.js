@@ -419,10 +419,13 @@ async function execute(interaction, _guildConfig, client) {
         && Date.parse(entry.timestamp || 0) <= resultTime
       );
       // Match by the exact ticket channel first; older tickets fall back to their opener.
-      const regionEntry = matchingTickets
-        .filter(entry => String(entry.ticketChannelId || '') === String(interaction.channelId)
-          || (!entry.ticketChannelId && String(entry.actorId) === String(testee.id)))
-        .sort((a, b) => Date.parse(b.timestamp || 0) - Date.parse(a.timestamp || 0))[0];
+      const newestFirst = (a, b) => Date.parse(b.timestamp || 0) - Date.parse(a.timestamp || 0);
+      const regionEntry = matchingTickets.filter(entry => String(entry.ticketChannelId || '') === String(interaction.channelId)).sort(newestFirst)[0]
+        || matchingTickets.filter(entry => String(entry.actorId) === String(testee.id)).sort(newestFirst)[0];
+      if (regionEntry && regionEntry.ticketChannelId) {
+        resultLog.ticketChannelId = regionEntry.ticketChannelId;
+        await saveState(client, interaction.guildId, state);
+      }
       const recordsKey = 'guild:' + interaction.guildId + ':ibabw:tier-records:v1';
       const stored = await client.db.get(recordsKey, { version: 1, records: [] });
       const records = Array.isArray(stored?.records) ? stored.records : [];
