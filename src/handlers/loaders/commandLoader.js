@@ -133,6 +133,11 @@ export async function loadCommands(client) {
     return client.commands;
 }
 
+function isTierTestingCommand(command) {
+    const filePath = String(command?.filePath || '');
+    return filePath.split(/[\\/]/).slice(-2).join('/') === 'Community/TierTesting.js';
+}
+
 function collectCommandPayloads(client) {
     const commands = [];
     let totalSubcommands = 0;
@@ -141,8 +146,8 @@ function collectCommandPayloads(client) {
     // Keep Tier Testing's commands ahead of the cutoff when the application
     // already has more than Discord's global command registration allowance.
     const commandPriority = command => {
-        const filePath = command.filePath?.replace(/\\/g, '/') || '';
-        if (filePath.endsWith('/Community/TierTesting.js')) return 0;
+        const filePath = String(command.filePath || '').split(/[\\/]/).join('/');
+        if (isTierTestingCommand(command)) return 0;
         if (filePath.endsWith('/Community/BotProfile.js')) return 1;
         return 2;
     };
@@ -151,8 +156,7 @@ function collectCommandPayloads(client) {
     );
 
     for (const command of orderedCommands) {
-        const commandPath = command.filePath?.replace(/\\\\/g, '/') || '';
-        if (commandPath.endsWith('/Community/TierTesting.js')) continue;
+        if (isTierTestingCommand(command)) continue;
 
         if (!command.data || typeof command.data.toJSON !== 'function') {
             logger.warn(`Command missing data or toJSON method: ${command}`);
@@ -269,9 +273,7 @@ function prepareCommandsForRegistration(commands) {
 
 async function registerTierTestingGuildCommands(client, clientId, overflowCommands = []) {
     const tierCommands = [...client.commands.values()]
-        .filter(command =>
-            command.filePath?.replace(/\\\\/g, '/').endsWith('/Community/TierTesting.js')
-        )
+        .filter(isTierTestingCommand)
         .map(command => command.data.toJSON());
     const guildOnlyCommands = [...tierCommands, ...overflowCommands];
 
@@ -337,7 +339,7 @@ export async function registerCommands(client, options = {}) {
     const { clientId = client.application?.id || null } = options;
     const { commands, totalSubcommands } = collectCommandPayloads(client);
     const tierCommandCount = [...client.commands.values()].filter(command =>
-        command.filePath?.replace(/\\/g, '/').endsWith('/Community/TierTesting.js')
+        isTierTestingCommand(command)
     ).length;
 
     logger.info(`Command registration diagnostics: ${client.commands.size} loaded commands; ${tierCommandCount} Tier Testing commands; application ID ${clientId || 'MISSING'}.`);
