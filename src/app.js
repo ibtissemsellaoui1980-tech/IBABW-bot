@@ -58,6 +58,29 @@ class TitanBot extends Client {
       const dbInstance = await initializeDatabase();
       this.db = dbInstance.db;
 
+      // Keep the owner's region consistent across all existing Tierz records.
+      const tierGuildId = String(process.env.GUILD_ID || '').trim();
+      const ownerDiscordId = '1480595747366768790';
+      if (tierGuildId) {
+        try {
+          const tierKey = 'guild:' + tierGuildId + ':ibabw:tier-testing';
+          const tierState = await this.db.get(tierKey, null);
+          let ownerRegionUpdates = 0;
+          for (const entry of tierState?.logs || []) {
+            if (entry?.type === 'ticket-created' && String(entry.actorId) === ownerDiscordId && entry.region !== 'AF') {
+              entry.region = 'AF';
+              ownerRegionUpdates++;
+            }
+          }
+          if (ownerRegionUpdates) {
+            await this.db.set(tierKey, tierState);
+            startupLog(`Set AF region on ${ownerRegionUpdates} existing owner tier ticket(s).`);
+          }
+        } catch (error) {
+          logger.error('Could not update the owner region on existing tier records:', error);
+        }
+      }
+
       // Check database status and report
       const dbStatus = this.db.getStatus();
       if (dbStatus.isDegraded) {
