@@ -337,17 +337,13 @@ async function execute(interaction, _guildConfig, client) {
     const tier = interaction.options.getString('tier', true);
     const roleName = `Peak ${tier} ${gamemode}`;
     const peakRole = interaction.guild.roles.cache.find(role => role.name.toLowerCase() === roleName.toLowerCase());
-    if (!peakRole) {
-      return interaction.reply({ content: `The role **${roleName}** does not exist. Run /peakrolescreate first.`, ephemeral: true });
-    }
+    if (!peakRole) return interaction.reply({ content: `The role **${roleName}** does not exist. Run /peakrolescreate first.`, ephemeral: true });
     if (peakRole.position >= interaction.guild.members.me.roles.highest.position) {
       return interaction.reply({ content: `I cannot assign **${roleName}** because it is above or equal to my highest role.`, ephemeral: true });
     }
     const member = await interaction.guild.members.fetch(target.id).catch(() => null);
     if (!member) return interaction.reply({ content: 'That player is not a member of this server.', ephemeral: true });
-    if (!member.manageable) {
-      return interaction.reply({ content: 'I cannot manage that player. Check the bot role hierarchy.', ephemeral: true });
-    }
+    if (!member.manageable) return interaction.reply({ content: 'I cannot manage that player. Check the bot role hierarchy.', ephemeral: true });
     await interaction.deferReply({ ephemeral: true });
     try {
       const oldPeakRoles = member.roles.cache.filter(role =>
@@ -360,7 +356,12 @@ async function execute(interaction, _guildConfig, client) {
       await addLog(client, interaction.guildId, state, 'peak-tier-assigned', interaction.user.id, {
         targetId: target.id, targetTag: target.tag, gamemode, tier, roleId: peakRole.id, roleName: peakRole.name
       });
-      return interaction.editReply({ content: `Assigned **${roleName}** to <@${target.id}>.`.replace('<@
+      return interaction.editReply({ content: `Assigned **${roleName}** to <@${target.id}>.` });
+    } catch (error) {
+      logger.error('Manual Peak tier assignment failed:', error);
+      return interaction.editReply({ content: 'I could not assign that Peak role. Check the bot role hierarchy and Manage Roles permission.' });
+    }
+  }
 
   if (name === 'tiertestinglogschannel') {
     if (!admin) return interaction.reply({ content: 'Only server administrators can configure the tier-testing log channel.', ephemeral: true });
