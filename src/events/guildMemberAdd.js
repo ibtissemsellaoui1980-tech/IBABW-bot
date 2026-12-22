@@ -143,6 +143,22 @@ export default {
         }
         
         if (config?.verification?.enabled || config?.verification?.autoVerify?.enabled) {
+            const unverifiedRoleId = config.verification.unverifiedRoleId;
+            if (config.verification.enabled && unverifiedRoleId) {
+                const unverifiedRole = guild.roles.cache.get(unverifiedRoleId);
+                const botMember = guild.members.me;
+                if (unverifiedRole && botMember?.permissions.has(PermissionFlagsBits.ManageRoles)
+                    && !unverifiedRole.managed && unverifiedRole.id !== guild.id
+                    && unverifiedRole.position < botMember.roles.highest.position
+                    && !member.roles.cache.has(config.verification.roleId)
+                    && !member.roles.cache.has(unverifiedRole.id)) {
+                    try {
+                        await member.roles.add(unverifiedRole, 'Member joined and has not verified yet');
+                    } catch (error) {
+                        logger.error(`[Verification] Failed to assign unverified role to ${member.id} in ${guild.id}: ${error.message}`);
+                    }
+                }
+            }
             await handleVerification(member, guild, config.verification, member.client);
         }
 
