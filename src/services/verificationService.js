@@ -94,6 +94,7 @@ export async function verifyUser(client, guildId, userId, options = {}) {
         await trackVerificationAttempt(userId, guildId, defaultMaxAttempts, defaultAttemptWindowMs);
 
         await member.roles.add(verifiedRole.id, `User verified (${source})`);
+        await removeUnverifiedRole(member, guildConfig.verification, `User verified (${source})`);
         await removeConfiguredAutoRoles(member, client, verifiedRole.id, `User verified (${source}); removing pre-verification auto-roles.`);
 
         logVerificationAction(client, guildId, userId, 'verified', {
@@ -135,6 +136,21 @@ export async function verifyUser(client, guildId, userId, options = {}) {
             errorCode: typedError.context?.errorCode
         });
         throw typedError;
+    }
+}
+
+async function removeUnverifiedRole(member, verificationConfig, reason) {
+    const roleId = verificationConfig?.unverifiedRoleId;
+    if (!roleId || !member.roles.cache.has(roleId)) return;
+    try {
+        await member.roles.remove(roleId, reason);
+    } catch (error) {
+        logger.error("Failed to remove unverified role after verification", {
+            guildId: member.guild.id,
+            userId: member.id,
+            roleId,
+            error: error.message
+        });
     }
 }
 
@@ -262,6 +278,7 @@ export async function autoVerifyOnJoin(client, guild, member, verificationConfig
         }
 
         await member.roles.add(verifiedRole.id, 'Auto-verified on join');
+        await removeUnverifiedRole(member, verificationConfig, 'Member auto-verified on join');
         await removeConfiguredAutoRoles(member, client, verifiedRole.id, 'User auto-verified on join; removing pre-verification auto-roles.');
 
         logVerificationAction(client, guild.id, member.id, 'auto_verified', {
