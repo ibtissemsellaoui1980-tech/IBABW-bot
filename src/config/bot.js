@@ -17,9 +17,7 @@ export const botConfig = {
     activities: [
       {
         name: "ibabw-tierz.vercel.app",
-        type: 3, // Watching
-      },
-    ],
+        type: 5, // Competing
       },
     ],
   },
