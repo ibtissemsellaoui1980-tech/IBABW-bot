@@ -58,6 +58,7 @@ async function updateLivePanel(guild, cfg) {
 function buildDashboardEmbed(cfg, guild, verifiedUserCount = 0, conflictSummary = '', panelStatus = null) {
     const channel = cfg.channelId ? `<#${cfg.channelId}>` : '`Not set`';
     const role = cfg.roleId ? `<@&${cfg.roleId}>` : '`Not set`';
+    const unverifiedRole = cfg.unverifiedRoleId ? `<@&${cfg.unverifiedRoleId}>` : '`Not set`';
     const rawMsg = cfg.message || botConfig.verification.defaultMessage;
     const msgPreview = `\`${rawMsg.length > 60 ? rawMsg.substring(0, 60) + '…' : rawMsg}\``;
     const buttonText = cfg.buttonText || botConfig.verification.defaultButtonText;
@@ -71,6 +72,7 @@ function buildDashboardEmbed(cfg, guild, verifiedUserCount = 0, conflictSummary 
             { name: 'Panel Status', value: panelStatusValue, inline: false },
             { name: 'Verification Channel', value: channel, inline: true },
             { name: 'Verified Role', value: role, inline: true },
+            { name: 'Unverified Role', value: unverifiedRole, inline: true },
             { name: 'System Status', value: cfg.enabled !== false ? 'Enabled' : 'Disabled', inline: true },
             { name: 'Button Text', value: `\`${buttonText}\``, inline: true },
             { name: 'Verified Users', value: `${verifiedUserCount} users`, inline: true },
@@ -102,6 +104,11 @@ function buildSelectMenu(guildId) {
                 .setDescription('Set the role assigned when a user verifies')
                 .setValue('role')
                 .setEmoji('🏷️'),
+            new StringSelectMenuOptionBuilder()
+                .setLabel('Change Unverified Role')
+                .setDescription('Set the role assigned to members before they verify')
+                .setValue('unverified_role')
+                .setEmoji('⏳'),
             new StringSelectMenuOptionBuilder()
                 .setLabel('Edit Verification Message')
                 .setDescription('Customise the message shown on the verification panel embed')
@@ -297,6 +304,9 @@ export default {
                             break;
                         case 'role':
                             await handleRole(selectInteraction, interaction, cfg, guildId, client);
+                            break;
+                        case 'unverified_role':
+                            await handleUnverifiedRole(selectInteraction, interaction, cfg, guildId, client);
                             break;
                         case 'message':
                             await handleMessage(selectInteraction, interaction, cfg, guildId, client);
@@ -554,6 +564,90 @@ async function handleRole(selectInteraction, rootInteraction, cfg, guildId, clie
 
         await roleInteraction.followUp({
             embeds: [successEmbed('Role Updated', `Verified role set to ${role}.`)],
+            flags: MessageFlags.Ephemeral,
+        });
+
+        await refreshDashboard(rootInteraction, cfg, guildId, client);
+    });
+
+    roleCollector.on('end', (collected, reason) => {
+        if (reason === 'time' && collected.size === 0) {
+            replyUserError(selectInteraction, {
+                type: ErrorTypes.RATE_LIMIT,
+                message: 'No role was selected. The setting was not changed.',
+            }).catch(() => {});
+        }
+    });
+}
+
+
+async function handleUnverifiedRole(selectInteraction, rootInteraction, cfg, guildId, client) {
+    await selectInteraction.deferUpdate();
+
+    const roleSelect = new RoleSelectMenuBuilder()
+        .setCustomId('verif_cfg_unverified_role')
+        .setPlaceholder('Select the unverified role...')
+        .setMaxValues(1);
+
+    const promptMessage = await selectInteraction.followUp({
+        embeds: [
+            new EmbedBuilder()
+                .setTitle('Change Unverified Role')
+                .setDescription(
+                    `**Current:** ${cfg.unverifiedRoleId ? `<@&${cfg.unverifiedRoleId}>` : '`Not set`'}\n\nSelect the role assigned to new members before they verify. The role is removed after successful verification.`,
+                )
+                .setColor(getColor('info')),
+        ],
+        components: [new ActionRowBuilder().addComponents(roleSelect)],
+        flags: MessageFlags.Ephemeral,
+        fetchReply: true,
+    });
+
+    const roleCollector = promptMessage.createMessageComponentCollector({
+        componentType: ComponentType.RoleSelect,
+        filter: i =>
+            i.user.id === selectInteraction.user.id && i.customId === 'verif_cfg_unverified_role',
+        time: 60_000,
+        max: 1,
+    });
+
+    roleCollector.on('collect', async roleInteraction => {
+        await roleInteraction.deferUpdate();
+        const role = roleInteraction.roles.first();
+        const guild = rootInteraction.guild;
+        const botMember = guild.members.me;
+
+        if (role.id === guild.id || role.managed) {
+            await replyUserError(roleInteraction, {
+                type: ErrorTypes.VALIDATION,
+                message: 'Please choose a normal assignable role (not @everyone or a bot-managed role).',
+            });
+            return;
+        }
+
+        if (role.id === cfg.roleId) {
+            await replyUserError(roleInteraction, {
+                type: ErrorTypes.VALIDATION,
+                message: 'The unverified role must be different from the verified role.',
+            });
+            return;
+        }
+
+        if (role.position >= botMember.roles.highest.position) {
+            await replyUserError(roleInteraction, {
+                type: ErrorTypes.PERMISSION,
+                message: 'The unverified role must be below my highest role in the server role hierarchy.',
+            });
+            return;
+        }
+
+        cfg.unverifiedRoleId = role.id;
+        const latestConfig = await getGuildConfig(client, guildId);
+        latestConfig.verification = cfg;
+        await setGuildConfig(client, guildId, latestConfig);
+
+        await roleInteraction.followUp({
+            embeds: [successEmbed('Unverified Role Updated', `Unverified role set to ${role}.`)],
             flags: MessageFlags.Ephemeral,
         });
 
