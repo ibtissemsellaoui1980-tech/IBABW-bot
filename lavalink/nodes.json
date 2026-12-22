@@ -21,10 +21,10 @@
     "name": "MilloHost"
   },
   {
-    "host": "lavalink-v4.triniumhost.indevs.in",
-    "port": 443,
+    "host": "lavalink.triniumhost.com",
+    "port": 4333,
     "password": "free",
-    "secure": true,
+    "secure": false,
     "name": "TriniumHost"
   }
 ]
