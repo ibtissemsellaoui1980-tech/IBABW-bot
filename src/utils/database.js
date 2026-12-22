@@ -426,8 +426,19 @@ export async function updateWelcomeConfig(client, guildId, updates) {
         const currentConfig = await getWelcomeConfig(client, guildId);
         const updatedConfig = { ...currentConfig, ...updates };
         
-        await saveWelcomeConfig(client, guildId, updatedConfig);
-        return updatedConfig;
+        const saved = await saveWelcomeConfig(client, guildId, updatedConfig);
+        if (!saved) {
+            throw new Error(`Welcome configuration was not saved for guild ${guildId}`);
+        }
+
+        const persistedConfig = await getWelcomeConfig(client, guildId);
+        const expectedRoleIds = Array.isArray(updatedConfig.roleIds) ? updatedConfig.roleIds : [];
+        const persistedRoleIds = Array.isArray(persistedConfig.roleIds) ? persistedConfig.roleIds : [];
+        if (expectedRoleIds.some(roleId => !persistedRoleIds.includes(roleId))) {
+            throw new Error(`Auto-role configuration did not persist for guild ${guildId}`);
+        }
+
+        return persistedConfig;
     } catch (error) {
         logger.error(`Error updating welcome config for guild ${guildId}:`, error);
         throw error;
