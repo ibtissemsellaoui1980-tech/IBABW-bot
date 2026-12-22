@@ -51,6 +51,21 @@ export function initializeMusic(client) {
         client.riffy.updateVoiceState(packet);
     });
 
+    client.riffy.on('nodeConnect', (node) => {
+        logger.info(`Lavalink node "${node.name}" connected (${node.host}:${node.port}, secure=${node.secure}).`);
+    });
+
+    client.riffy.on('nodeDisconnect', (node, reason) => {
+        const details = reason && typeof reason === 'object'
+            ? JSON.stringify(reason)
+            : String(reason ?? 'No disconnect reason supplied by Riffy');
+        logger.warn(`Lavalink node "${node.name}" disconnected (${node.host}:${node.port}). Reason: ${details}`);
+    });
+
+    client.riffy.on('nodeError', (node, error) => {
+        logger.error(`Lavalink node "${node.name}" error (${node.host}:${node.port}): ${error?.stack || error?.message || String(error)}`);
+    });
+
     client.riffy.on('playerError', (player, error) => {
         logger.error(`Music player error in guild ${player.guildId}:`, error);
     });
