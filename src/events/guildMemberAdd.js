@@ -78,37 +78,62 @@ export default {
             }
         }
         
-        if (Array.isArray(welcomeConfig?.roleIds) && welcomeConfig.roleIds.length > 0) {
+        // AutoRole is independent from verification. Always attempt configured
+        // roles, including for members who already have a verified role.
+        const configuredRoleIds = Array.isArray(welcomeConfig?.roleIds)
+            ? [...new Set(welcomeConfig.roleIds.map(String).filter(Boolean))]
+            : [];
+
+        if (configuredRoleIds.length > 0) {
             const delay = Math.max(0, Number(welcomeConfig.autoRoleDelay) || 0);
             const assignConfiguredRoles = async () => {
-                const latestMember = await guild.members.fetch(member.id).catch(() => member);
-                const latestGuildConfig = await getGuildConfig(member.client, guild.id);
-                const verifiedRoleIds = [
-                    latestGuildConfig?.verification?.roleId,
-                    latestGuildConfig?.verification?.autoVerify?.roleId
-                ].filter(Boolean);
-                if (verifiedRoleIds.some(roleId => latestMember.roles.cache.has(roleId))) {
-                    logger.debug(`[Autorole] Skipping pre-verification auto-roles for already-verified member ${member.id}`);
+                const botMember = await guild.members.fetchMe().catch(() => guild.members.me);
+                if (!botMember) {
+                    logger.error(`[Autorole] Could not resolve bot member in guild ${guild.id}`);
                     return;
                 }
+
+                if (!botMember.permissions.has(PermissionFlagsBits.ManageRoles)) {
+                    logger.error(`[Autorole] Missing Manage Roles permission in guild ${guild.id}`);
+                    return;
+                }
+
+                const latestMember = await guild.members.fetch(member.id).catch(() => member);
                 const roles = await guild.roles.fetch().catch(() => guild.roles.cache);
-                for (const roleId of [...new Set(welcomeConfig.roleIds)]) {
+                let assigned = 0;
+
+                for (const roleId of configuredRoleIds) {
                     const role = roles.get(roleId);
                     if (!role) {
-                        logger.warn(`[Autorole] Configured role ${roleId} was not found in ${guild.id}`);
+                        logger.warn(`[Autorole] Configured role ${roleId} was not found in guild ${guild.id}`);
                         continue;
                     }
-                    if (role.managed || role.id === guild.id || role.position >= guild.members.me.roles.highest.position) {
-                        logger.warn(`[Autorole] Cannot assign role ${role.name} (${role.id}) in ${guild.id}; check role hierarchy and role type.`);
+                    if (role.managed || role.id === guild.id) {
+                        logger.warn(`[Autorole] Cannot assign managed/@everyone role ${role.name} (${role.id}) in guild ${guild.id}`);
                         continue;
                     }
-                    await assignRoleSafely(member, role);
+                    if (role.position >= botMember.roles.highest.position) {
+                        logger.warn(`[Autorole] Role hierarchy blocks ${role.name} (${role.id}) in guild ${guild.id}`);
+                        continue;
+                    }
+                    if (latestMember.roles.cache.has(role.id)) continue;
+
+                    try {
+                        await latestMember.roles.add(role, 'Configured automatic role on member join');
+                        assigned++;
+                        logger.info(`[Autorole] Assigned ${role.name} (${role.id}) to ${latestMember.id} in guild ${guild.id}`);
+                    } catch (error) {
+                        logger.error(`[Autorole] Failed assigning ${role.name} (${role.id}) to ${latestMember.id} in guild ${guild.id}: ${error.message}`);
+                    }
                 }
+
+                logger.info(`[Autorole] Join processing complete for ${latestMember.id} in guild ${guild.id}: ${assigned}/${configuredRoleIds.length} role(s) assigned`);
             };
+
             if (delay > 0) {
                 const timeout = setTimeout(() => {
                     assignConfiguredRoles().catch(error => {
-                        logger.error(`[Autorole] Delayed role assignment failed for member ${member.id}:`, error);
+                        logger.error(`[Autorole] Delayed role assignment failed for member ${member.id} in guild ${guild.id}:`, error);
                     });
                 }, delay * 1000);
                 if (typeof timeout.unref === 'function') timeout.unref();
