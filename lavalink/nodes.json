@@ -8,9 +8,9 @@
   },
   {
     "host": "lavalink.jirayu.net",
-    "port": 443,
+    "port": 13592,
     "password": "youshallnotpass",
-    "secure": true,
+    "secure": false,
     "name": "Jirayu"
   },
   {
