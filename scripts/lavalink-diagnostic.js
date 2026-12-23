@@ -1,6 +1,6 @@
-const dns = require("node:dns").promises;
-const net = require("node:net");
-const tls = require("node:tls");
+import dns from "node:dns";
+import net from "node:net";
+import tls from "node:tls";
 
 const nodes = [
     { name: "TriniumHost", host: "lavalink.triniumhost.com", ports: [4333, 443, 6000] },
@@ -60,7 +60,7 @@ async function run() {
         console.log(`\n=== ${node.name} ===`);
 
         try {
-            const addresses = await dns.lookup(node.host, { all: true });
+            const addresses = await dns.promises.lookup(node.host, { all: true });
             console.log("DNS:", addresses.map(a => a.address).join(", "));
         } catch (error) {
             console.log("DNS ERROR:", error.code || error.message);
