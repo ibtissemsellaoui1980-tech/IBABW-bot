@@ -27,6 +27,19 @@ jobs:
         run: npm install --package-lock-only --ignore-scripts
       - name: Install locked dependencies
         run: npm ci --ignore-scripts
+      - name: Verify Riffy DOM parser compatibility
+        run: |
+          node --input-type=commonjs <<'NODE'
+          const path = require("node:path");
+          const { JSDOM } = require("jsdom");
+          const dom = new JSDOM("<!doctype html><p>dependency-smoke-test</p>");
+          if (dom.window.document.querySelector("p")?.textContent !== "dependency-smoke-test") {
+            throw new Error("jsdom HTML parsing smoke test failed");
+          }
+          const riffyEntry = require.resolve("riffy");
+          require(path.join(path.dirname(riffyEntry), "functions", "autoPlay.js"));
+          console.log("Riffy autoplay parser compatibility check passed.");
+          NODE
       - name: Run npm audit
         shell: bash
         run: |
