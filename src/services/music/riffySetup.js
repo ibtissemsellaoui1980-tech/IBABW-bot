@@ -51,6 +51,22 @@ export function initializeMusic(client) {
         client.riffy.updateVoiceState(packet);
     });
 
+    // Surface the underlying Riffy WebSocket lifecycle. nodeError alone only
+    // reports the final retry exhaustion and hides the first useful failure.
+    client.riffy.on('debug', (message) => {
+        const detail = String(message || '');
+        if (
+            detail.includes('Connecting to the Node')
+            || detail.includes('Websocket connection established')
+            || detail.includes('Websocket Error')
+            || detail.includes('Connection with Lavalink closed')
+            || detail.includes('Failed to fetch info on open')
+            || detail.includes('Ready (Ready Payload received)')
+        ) {
+            logger.info(`[Riffy] ${detail}`);
+        }
+    });
+
     client.riffy.on('nodeConnect', (node) => {
         logger.info(`Lavalink node "${node.name}" connected (${node.host}:${node.port}, secure=${node.secure}).`);
     });
