@@ -17,7 +17,6 @@ import { runSafeTask, handleTaskError, ErrorCodes } from './utils/errorHandler.j
 import { initializeMusic } from './services/music/riffySetup.js';
 import { shutdownMusic } from './services/music/playerHandler.js';
 import pkg from '../package.json' with { type: 'json' };
-import { EXPECTED_SCHEMA_VERSION, EXPECTED_SCHEMA_LABEL } from './config/database/schemaVersion.js';
 
 class TitanBot extends Client {
   constructor() {
@@ -172,21 +171,8 @@ class TitanBot extends Client {
         }
       }
 
-      // Check database status and report
       const dbStatus = this.db.getStatus();
-      if (dbStatus.isDegraded) {
-        logger.warn('');
-        logger.warn('╔═══════════════════════════════════════════════════════╗');
-        logger.warn('║ ⚠️  DATABASE RUNNING IN DEGRADED MODE                 ║');
-        logger.warn('║                                                       ║');
-        logger.warn('║ Connection: Persistent File Storage (PostgreSQL down) ║');
-        logger.warn('║ Data Persistence: Local disk; mount persistent disk  ║');
-        logger.warn('║ Action: Configure PostgreSQL for multi-instance use ║');
-        logger.warn('╚═══════════════════════════════════════════════════════╝');
-        logger.warn('');
-      } else {
-        startupLog(`✅ Database Status: ${dbStatus.connectionType} (fully operational)`);
-      }
+      startupLog('✅ Database Status: File Storage (fully operational)');
       
       startupLog('Starting web server...');
       await this.startWebServer();
@@ -209,9 +195,7 @@ class TitanBot extends Client {
       await this.registerCommands();
       startupLog('Slash commands registration complete');
       
-      const databaseMode = dbStatus.isDegraded
-        ? 'Persistent local file fallback (mount persistent disk)'
-        : 'Connected (persistent data enabled)';
+      const databaseMode = 'File Storage';
       const handlerSummary = `${this.buttons.size} buttons, ${this.selectMenus.size} menus, ${this.modals.size} modals`;
       startupLog(
         `ONLINE ✅ | ${this.commands.size} commands loaded | ${handlerSummary} | Database: ${databaseMode}`
@@ -675,7 +659,7 @@ class TitanBot extends Client {
         uptime: process.uptime(),
         database: {
           connected: dbStatus.connectionType !== 'none',
-          degraded: dbStatus.isDegraded,
+          degraded: false,
           type: dbStatus.connectionType
         }
       };
@@ -684,7 +668,7 @@ class TitanBot extends Client {
 
     app.get('/ready', (req, res) => {
       const dbStatus = this.db?.getStatus?.() || { isDegraded: true, connectionType: 'none' };
-      const hasPersistentStorage = ['postgresql', 'file'].includes(dbStatus.connectionType);
+      const hasPersistentStorage = dbStatus.connectionType === 'file';
       const isReady = this.isReady() && hasPersistentStorage;
 
       const metrics = {
@@ -692,11 +676,8 @@ class TitanBot extends Client {
         commandCount: this.commands?.size ?? 0,
         database: {
           mode: dbStatus.connectionType,
-          degraded: dbStatus.isDegraded,
-          degradedReason: dbStatus.degradedReason ?? null,
+          degraded: false,
         },
-        schemaVersion: EXPECTED_SCHEMA_VERSION,
-        schemaLabel: EXPECTED_SCHEMA_LABEL,
       };
 
       if (isReady) {
