@@ -1,4 +1,3 @@
-import { pgDb } from '../postgresDatabase.js';
 import path from 'node:path';
 import { FileStorage } from './fileStorage.js';
 import { logger } from '../logger.js';
@@ -8,90 +7,27 @@ class DatabaseWrapper {
     constructor() {
         this.initialized = false;
         this.db = null;
-        this.useFallback = false;
         this.connectionType = 'none';
-        this.degradedModeWarningShown = false;
-        this.degradedReason = null;
     }
 
     async initialize() {
-        if (this.initialized) {
-            return;
-        }
-
-        const postgresConfigured = Boolean(
-            (process.env.POSTGRES_URL || process.env.DATABASE_URL || process.env.POSTGRES_HOST || '').trim()
-        );
-
-        if (!postgresConfigured) {
-            logger.warn('PostgreSQL connection skipped: no POSTGRES_URL, DATABASE_URL, or POSTGRES_HOST is configured.');
-            const dataFile = path.resolve(
-                process.env.DATA_FILE || path.join(process.env.DATA_DIR || 'data', 'bot-data.json')
-            );
-            this.db = await new FileStorage(dataFile).initialize();
-            this.useFallback = true;
-            this.connectionType = 'file';
-            this.degradedReason = 'POSTGRES_NOT_CONFIGURED';
-            logger.warn(`Using persistent file storage: ${dataFile}. Mount a persistent disk at DATA_DIR (or set DATA_FILE) to retain data across host redeploys.`);
-            this.initialized = true;
-            this.degradedModeWarningShown = true;
-            return;
-        }
-
-        try {
-            logger.info('Attempting to connect to PostgreSQL...');
-            const pgConnected = await pgDb.connect();
-            if (pgConnected) {
-                this.db = pgDb;
-                this.connectionType = 'postgresql';
-                this.degradedReason = null;
-                logger.info('✅ PostgreSQL Database initialized - using persistent database');
-                this.initialized = true;
-                return;
-            }
-
-            const pgFailure = pgDb.getLastFailure?.();
-            if (pgFailure?.reason === 'SCHEMA_VERSION_MISMATCH') {
-                const schemaError = new Error(
-                    `Schema version mismatch detected (${pgFailure.message}). Run migrations before startup.`,
-                );
-                schemaError.code = 'SCHEMA_VERSION_MISMATCH';
-                throw schemaError;
-            }
-        } catch (error) {
-            logger.warn('PostgreSQL connection failed:', error.message);
-
-            if (error.code === 'SCHEMA_VERSION_MISMATCH') {
-                throw error;
-            }
-        }
+        if (this.initialized) return;
 
         const dataFile = path.resolve(
             process.env.DATA_FILE || path.join(process.env.DATA_DIR || 'data', 'bot-data.json')
         );
+
         this.db = await new FileStorage(dataFile).initialize();
-        this.useFallback = true;
         this.connectionType = 'file';
-        this.degradedReason = 'POSTGRES_UNAVAILABLE';
-        logger.warn('⚠️ PostgreSQL is unavailable; using durable local file storage.');
-        logger.warn(`⚠️ Persistent data file: ${dataFile}. Mount a persistent disk at DATA_DIR (or set DATA_FILE) to retain data across host redeploys.`);
         this.initialized = true;
-        this.degradedModeWarningShown = true;
+        logger.info(`File database initialized: ${dataFile}`);
     }
 
     async set(key, value, ttl = null) {
-        if (this.useFallback) {
-            logger.debug(`[DEGRADED] Writing to persistent file storage: ${key}`);
-        }
-
         if (typeof key === 'string' && /^guild:[^:]+:config$/.test(key)) {
             const guildId = key.split(':')[1];
-            validateGuildConfigOrThrow(value, {
-                guildId,
-                errorCode: 'VALIDATION_FAILED',
-            });
+            validateGuildConfigOrThrow(value, { guildId, errorCode: 'VALIDATION_FAILED' });
         }
-
         return this.db.set(key, value, ttl);
     }
 
@@ -100,9 +36,6 @@ class DatabaseWrapper {
     }
 
     async delete(key) {
-        if (this.useFallback) {
-            logger.debug(`[DEGRADED] Deleting from persistent file storage: ${key}`);
-        }
         return this.db.delete(key);
     }
 
@@ -111,54 +44,32 @@ class DatabaseWrapper {
     }
 
     async exists(key) {
-        if (this.db.exists) {
-            return this.db.exists(key);
-        }
-        const value = await this.db.get(key);
-        return value !== null;
+        return this.db.exists(key);
     }
 
     async increment(key, amount = 1) {
-        if (this.useFallback) {
-            logger.debug(`[DEGRADED] Incrementing in persistent file storage: ${key}`);
-        }
-        if (this.db.increment) {
-            return this.db.increment(key, amount);
-        }
-        const current = await this.db.get(key, 0);
-        const newValue = current + amount;
-        await this.db.set(key, newValue);
-        return newValue;
+        return this.db.increment(key, amount);
     }
 
     async decrement(key, amount = 1) {
-        if (this.useFallback) {
-            logger.debug(`[DEGRADED] Decrementing in persistent file storage: ${key}`);
-        }
-        if (this.db.decrement) {
-            return this.db.decrement(key, amount);
-        }
-        const current = await this.db.get(key, 0);
-        const newValue = current - amount;
-        await this.db.set(key, newValue);
-        return newValue;
+        return this.db.decrement(key, amount);
     }
 
     isDegraded() {
-        return this.useFallback;
+        return false;
     }
 
     isAvailable() {
-        return this.db && !this.useFallback;
+        return Boolean(this.db);
     }
 
     getStatus() {
         return {
             initialized: this.initialized,
             connectionType: this.connectionType,
-            isDegraded: this.useFallback,
+            isDegraded: false,
             isAvailable: this.isAvailable(),
-            degradedReason: this.degradedReason,
+            degradedReason: null,
         };
     }
 
@@ -171,13 +82,12 @@ export const db = new DatabaseWrapper();
 
 export async function initializeDatabase() {
     try {
-        logger.info('Initializing Database (PostgreSQL > persistent file fallback)...');
+        logger.info('Initializing file database...');
         await db.initialize();
-        logger.info('✅ Database initialized');
+        logger.info('File database initialized successfully');
         return { db };
     } catch (error) {
-        logger.error('❌ Database Initialization Error:', error);
-        // Do not let the bot continue with an uninitialized, non-persistent database.
+        logger.error('Database initialization error:', error);
         throw error;
     }
 }
