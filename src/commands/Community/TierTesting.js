@@ -9,7 +9,7 @@ import { logger } from '../../utils/logger.js';
 const COOLDOWN_MS = 12 * 60 * 60 * 1000;
 const DEFAULT_DAILY_LIMIT = 3;
 const MAX_LOGS = 5000;
-const GAMEMODES = ['Sword', 'Enchant', 'Combo', 'Pot', 'Soup', 'Hole', 'UHC', 'Bedwars', 'Skywars'];
+const GAMEMODES = ['Sword', 'Enchant', 'Pot', 'Soup', 'Hole', 'UHC', 'Bedwars', 'Skywars'];
 const KEY = guildId => `guild:${guildId}:ibabw:tier-testing`;
 const writeQueues = new Map();
 
@@ -503,7 +503,7 @@ async function execute(interaction, _guildConfig, client) {
       roleName: targetRole.name, previousTierRoles: oldRoles.map(r => r.id), comment
     });
     try {
-      const modeMap = { Sword: 'Sword', Enchant: 'Enchant', Pot: 'Pot', Soup: 'Soup', UHC: 'UHC', Hole: 'Hole', Skywars: 'SWS', Bedwars: 'BWS', SWS: 'SWS', BWS: 'BWS', Combo: 'Combo' };
+      const modeMap = { Sword: 'Sword', Enchant: 'Enchant', Pot: 'Pot', Soup: 'Soup', UHC: 'UHC', Hole: 'Hole', Skywars: 'SWS', Bedwars: 'BWS', SWS: 'SWS', BWS: 'BWS' };
       const normalizedGamemode = modeMap[gamemode];
       const resultTime = Date.parse(resultLog.timestamp || new Date().toISOString());
       const matchingTickets = state.logs.filter(entry =>
