@@ -154,6 +154,11 @@ function isTierTestingCommand(command) {
     return TIER_TESTING_COMMAND_NAMES.has(String(command?.data?.name || '').toLowerCase());
 }
 
+function isGuildScopedCommand(command) {
+    const commandName = String(command?.data?.name || '').toLowerCase();
+    return isTierTestingCommand(command) || commandName === 'ticket';
+}
+
 function collectCommandPayloads(client) {
     const commands = [];
     let totalSubcommands = 0;
@@ -172,7 +177,7 @@ function collectCommandPayloads(client) {
     );
 
     for (const command of orderedCommands) {
-        if (isTierTestingCommand(command)) continue;
+        if (isGuildScopedCommand(command)) continue;
 
         if (!command.data || typeof command.data.toJSON !== 'function') {
             logger.warn(`Command missing data or toJSON method: ${command}`);
@@ -289,7 +294,7 @@ function prepareCommandsForRegistration(commands) {
 
 async function registerTierTestingGuildCommands(client, clientId, overflowCommands = []) {
     const tierCommands = [...client.commands.values()]
-        .filter(isTierTestingCommand)
+        .filter(isGuildScopedCommand)
         .map(command => command.data.toJSON());
     const guildOnlyCommands = [...tierCommands, ...overflowCommands];
 
@@ -316,7 +321,7 @@ async function registerTierTestingGuildCommands(client, clientId, overflowComman
                 .filter(command => !guildOnlyNames.has(command.name));
 
             await client.rest.put(route, { body: [...retained, ...guildOnlyCommands] });
-            logger.info(`Registered ${tierCommands.length} Tier Testing command(s) and ${overflowCommands.length} overflow command(s) in guild ${guild.id}.`);
+            logger.info(`Registered ${tierCommands.length} guild-scoped command(s) and ${overflowCommands.length} overflow command(s) in guild ${guild.id}.`);
         } catch (error) {
             logger.error(`Failed to register Tier Testing commands in guild ${guild.id}:`, error);
         }
@@ -354,11 +359,10 @@ async function registerGlobalCommands(client, clientId, commands, totalSubcomman
 export async function registerCommands(client, options = {}) {
     const { clientId = client.application?.id || null } = options;
     const { commands, totalSubcommands } = collectCommandPayloads(client);
-    const tierCommandCount = [...client.commands.values()].filter(command =>
-        isTierTestingCommand(command)
-    ).length;
+    const tierCommandCount = [...client.commands.values()].filter(isTierTestingCommand).length;
+    const guildScopedCommandCount = [...client.commands.values()].filter(isGuildScopedCommand).length;
 
-    logger.info(`Command registration diagnostics: ${client.commands.size} loaded commands; ${tierCommandCount} Tier Testing commands; application ID ${clientId || 'MISSING'}.`);
+    logger.info(`Command registration diagnostics: ${client.commands.size} loaded commands; ${tierCommandCount} Tier Testing commands; ${guildScopedCommandCount} guild-scoped commands; application ID ${clientId || 'MISSING'}.`);
 
     const overflowCommands = await registerGlobalCommands(client, clientId, commands, totalSubcommands);
 
