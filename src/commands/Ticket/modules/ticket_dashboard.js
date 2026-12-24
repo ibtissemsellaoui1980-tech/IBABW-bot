@@ -161,7 +161,7 @@ function buildDashboardEmbed(config, guild, panelStatus = null, ticketStats = nu
             { name: '\u200B', value: '\u200B', inline: true },
             { name: 'Panel Message', value: panelMsg, inline: false },
             { name: 'Button Label', value: btnLabel, inline: true },
-            { name: 'Max Tickets/User', value: String(config.maxTicketsPerUser || 3), inline: true },
+            { name: 'Max Tickets/User', value: (config.maxTicketsPerUser ?? 3) === 0 ? 'Infinite' : String(config.maxTicketsPerUser ?? 3), inline: true },
             { name: 'DM on Close', value: config.dmOnClose !== false ? 'Enabled' : 'Disabled', inline: true },
             { name: 'Ticket Logs Channel', value: ticketLogsChannel, inline: true },
             { name: 'Transcript Channel', value: transcriptChannel, inline: true },
@@ -636,9 +636,9 @@ async function handleMaxTickets(selectInteraction, rootInteraction, guildConfig,
             new ActionRowBuilder().addComponents(
                 new TextInputBuilder()
                     .setCustomId('max_tickets_input')
-                    .setLabel('Max Open Tickets (1–10)')
+                    .setLabel('Max Open Tickets (0 = Infinite, 1–10)')
                     .setStyle(TextInputStyle.Short)
-                    .setValue(String(guildConfig.maxTicketsPerUser || 3))
+                    .setValue(String(guildConfig.maxTicketsPerUser ?? 3))
                     .setMaxLength(2)
                     .setMinLength(1)
                     .setRequired(true)
@@ -661,10 +661,10 @@ async function handleMaxTickets(selectInteraction, rootInteraction, guildConfig,
     const raw = submitted.fields.getTextInputValue('max_tickets_input').trim();
     const newMax = parseInt(raw, 10);
 
-    if (Number.isNaN(newMax) || newMax < 1 || newMax > 10) {
+    if (Number.isNaN(newMax) || newMax < 0 || newMax > 10) {
         await replyUserError(submitted, {
             type: ErrorTypes.VALIDATION,
-            message: 'Max tickets must be a whole number between **1** and **10**.',
+            message: 'Max tickets must be **0** (infinite) or a whole number between **1** and **10**.',
         });
         return;
     }
@@ -676,7 +676,7 @@ async function handleMaxTickets(selectInteraction, rootInteraction, guildConfig,
         embeds: [
             successEmbed(
                 'Max Tickets Updated',
-                `Users can now have at most **${newMax}** open ticket${newMax !== 1 ? 's' : ''} at a time.`,
+                newMax === 0 ? 'Users can now create an unlimited number of open tickets.' : `Users can now have at most **${newMax}** open ticket${newMax !== 1 ? 's' : ''} at a time.`,
             ),
         ],
         flags: MessageFlags.Ephemeral,
@@ -841,17 +841,17 @@ async function handleCheckUser(selectInteraction, rootInteraction, guildConfig, 
     userCollector.on('collect', async userInteraction => {
         await userInteraction.deferUpdate();
         const targetUser = userInteraction.users.first();
-        const maxTickets = guildConfig.maxTicketsPerUser || 3;
+        const maxTickets = guildConfig.maxTicketsPerUser ?? 3;
         const openCount = await getUserTicketCount(guildId, targetUser.id);
-        const atLimit = openCount >= maxTickets;
+        const atLimit = maxTickets > 0 && openCount >= maxTickets;
 
         await userInteraction.followUp({
             embeds: [
                 new EmbedBuilder()
                     .setTitle(`Ticket Check — ${targetUser.username}`)
                     .setDescription(
-                        `**Open Tickets:** ${openCount} / ${maxTickets}\n` +
-                            `**Remaining:** ${Math.max(0, maxTickets - openCount)}\n\n` +
+                        `**Open Tickets:** ${openCount} / ${maxTickets === 0 ? '∞' : maxTickets}\n` +
+                            `**Remaining:** ${maxTickets === 0 ? 'Unlimited' : Math.max(0, maxTickets - openCount)}\n\n` +
                             (atLimit
                                 ? '⚠️ This user has reached their ticket limit.'
                                 : '✅ This user can still open more tickets.'),
