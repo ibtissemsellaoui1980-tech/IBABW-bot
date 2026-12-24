@@ -87,7 +87,7 @@ export async function createTicket(guild, member, categoryId, reason = 'No reaso
     const maxTicketsPerUser = config.maxTicketsPerUser ?? 3;
     const currentTicketCount = await getUserTicketCount(guild.id, member.id);
     
-    if (currentTicketCount >= maxTicketsPerUser) {
+    if (maxTicketsPerUser > 0 && currentTicketCount >= maxTicketsPerUser) {
       ticketUserError(
         `Max open tickets reached for ${member.id}`,
         `You have reached the maximum number of open tickets (${maxTicketsPerUser}). Please close your existing tickets before creating a new one.`,
