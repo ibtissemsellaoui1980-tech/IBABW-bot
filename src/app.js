@@ -568,7 +568,7 @@ class TitanBot extends Client {
     app.patch('/api/admin/tiers/:playerId/:gamemode', requireWebsitePermission('manageRankings'), async (req, res) => {
       const guildId = String(process.env.GUILD_ID || '').trim();
       const playerId = String(req.params.playerId || '').trim();
-      const modeMap = { Sword: 'Sword', Enchant: 'Enchant', Pot: 'Pot', Soup: 'Soup', UHC: 'UHC', Hole: 'Hole', SWS: 'SWS', BWS: 'BWS', Combo: 'Combo' };
+      const modeMap = { Sword: 'Sword', Enchant: 'Enchant', Pot: 'Pot', Soup: 'Soup', UHC: 'UHC', Hole: 'Hole', SWS: 'SWS', BWS: 'BWS' };
       const gamemode = modeMap[req.params.gamemode];
       const tier = String(req.body?.tier || '').toUpperCase();
       const score = String(req.body?.score ?? '').slice(0, 40);
