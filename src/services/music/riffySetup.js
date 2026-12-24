@@ -78,8 +78,17 @@ export function initializeMusic(client) {
         logger.warn(`Lavalink node "${node.name}" disconnected (${node.host}:${node.port}). Reason: ${details}`);
     });
 
-    client.riffy.on('nodeError', (node, error) => {
-        logger.error(`Lavalink node "${node.name}" error (${node.host}:${node.port}): ${error?.stack || error?.message || String(error)}`);
+    client.riffy.on('nodeError', (source, error) => {
+        // Riffy 1.0.12 also emits nodeError for unknown Player events,
+        // passing the Player instead of the Node as the first argument.
+        const node = source?.node ?? source;
+        const location = source?.guildId
+            ? `Player event in guild ${source.guildId}`
+            : `Lavalink node "${node?.name || 'unknown'}"`;
+        const endpoint = node?.host && node?.port
+            ? ` (${node.host}:${node.port})`
+            : '';
+        logger.error(`${location}${endpoint}: ${error?.stack || error?.message || String(error)}`);
     });
 
     client.riffy.on('playerError', (player, error) => {
