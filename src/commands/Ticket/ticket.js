@@ -74,8 +74,8 @@ export default {
                 .addIntegerOption((option) =>
                     option
                         .setName("max_tickets_per_user")
-                        .setDescription("Maximum number of tickets a user can create (default: 3)")
-                        .setMinValue(1)
+                        .setDescription("Maximum number of open tickets per user (0 = infinite, default: 3)")
+                        .setMinValue(0)
                         .setMaxValue(10)
                         .setRequired(false),
                 )
@@ -133,7 +133,7 @@ const panelMessage = interaction.options.getString("panel_message") || "Click th
             const buttonLabel =
                 interaction.options.getString("button_label") ||
 "Create Ticket";
-            const maxTicketsPerUser = interaction.options.getInteger("max_tickets_per_user") || 3;
+            const maxTicketsPerUser = interaction.options.getInteger("max_tickets_per_user") ?? 3;
 const dmOnClose = interaction.options.getBoolean("dm_on_close") !== false;
 
             const setupEmbed = createEmbed({ 
@@ -199,7 +199,7 @@ description: panelMessage,
                     successMessage += `**${staffRole.name}** role will have access to tickets.`;
                 }
                 
-                successMessage += `\n\n**Max Tickets Per User:** ${maxTicketsPerUser}\n**DM on Close:** ${dmOnClose ? 'Enabled' : 'Disabled'}`;
+                successMessage += `\n\n**Max Tickets Per User:** ${maxTicketsPerUser === 0 ? 'Infinite' : maxTicketsPerUser}\n**DM on Close:** ${dmOnClose ? 'Enabled' : 'Disabled'}`;
 
                 await InteractionHelper.safeEditReply(interaction, {
                     embeds: [
@@ -257,7 +257,7 @@ description: panelMessage,
                         },
                         {
                             name: "Max Tickets Per User",
-                            value: maxTicketsPerUser.toString(),
+                            value: maxTicketsPerUser === 0 ? 'Infinite' : maxTicketsPerUser.toString(),
                             inline: true,
                         },
                         {
