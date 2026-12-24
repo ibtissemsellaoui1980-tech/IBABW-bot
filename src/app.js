@@ -90,7 +90,7 @@ class TitanBot extends Client {
           const storedRecords = await this.db.get(recordsKey, { version: 1, records: [] });
           const records = Array.isArray(storedRecords?.records) ? storedRecords.records : [];
           const knownLogIds = new Set(records.map(record => String(record.sourceLogId || record.id || '')));
-          const modeMap = { Sword: 'Sword', Enchant: 'Enchant', Pot: 'Pot', Soup: 'Soup', UHC: 'UHC', Hole: 'Hole', Skywars: 'SWS', Bedwars: 'BWS', SWS: 'SWS', BWS: 'BWS', Combo: 'Combo' };
+          const modeMap = { Sword: 'Sword', Enchant: 'Enchant', Pot: 'Pot', Soup: 'Soup', UHC: 'UHC', Hole: 'Hole', Skywars: 'SWS', Bedwars: 'BWS', SWS: 'SWS', BWS: 'BWS' };
           let migrated = 0;
           for (const entry of tierState?.logs || []) {
             if (entry?.type !== 'tier-result' || String(entry.guildId) !== tierRecordsGuildId || !entry.testeeId || !entry.tier || !modeMap[entry.gamemode]) continue;
@@ -720,7 +720,7 @@ class TitanBot extends Client {
           if (String(entry.guildId) !== guildId || !entry.playerId || !entry.player || !entry.tier || !entry.gamemode) continue;
           const key = String(entry.playerId) + ':' + String(entry.gamemode);
           const tier = String(entry.tier).toUpperCase();
-          if (!tierOrder.includes(tier)) continue;
+          if (!tierOrder.includes(tier) || String(entry.gamemode).toLowerCase() === 'combo') continue;
           const previousPeak = peakTiers.get(key);
           if (!previousPeak || tierOrder.indexOf(tier) < tierOrder.indexOf(previousPeak)) peakTiers.set(key, tier);
           const record = {
