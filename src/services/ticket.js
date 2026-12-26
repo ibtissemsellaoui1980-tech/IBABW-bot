@@ -97,16 +97,19 @@ export async function createTicket(guild, member, categoryId, reason = 'No reaso
       );
     }
     
-    let category = categoryId ? 
-      guild.channels.cache.get(categoryId) :
-      guild.channels.cache.find(c => 
-        c.type === ChannelType.GuildCategory && 
-        c.name.toLowerCase().includes('tickets')
-      );
+    const defaultCategoryName = setupConfig?.id && setupConfig.id !== 'default'
+      ? `tickets-${setupConfig.id.replace(/[^a-z0-9-]/gi, '').toLowerCase()}`
+      : 'Tickets';
+    let category = categoryId
+      ? guild.channels.cache.get(categoryId)
+      : guild.channels.cache.find(c =>
+          c.type === ChannelType.GuildCategory &&
+          c.name.toLowerCase() === defaultCategoryName.toLowerCase()
+        );
     
     if (!category && !categoryId) {
       category = await guild.channels.create({
-        name: 'Tickets',
+        name: defaultCategoryName,
         type: ChannelType.GuildCategory,
         permissionOverwrites: [
           {
@@ -168,7 +171,7 @@ export async function createTicket(guild, member, categoryId, reason = 'No reaso
       priority: priority || 'none',
       reason,
       setupId: setupConfig?.id || 'default',
-      ticketCategoryId: setupConfig?.ticketCategoryId ?? categoryId ?? null,
+      ticketCategoryId: setupConfig ? (setupConfig.ticketCategoryId || category?.id || null) : (categoryId || category?.id || null),
       ticketClosedCategoryId: setupConfig ? (setupConfig.ticketClosedCategoryId || null) : (config.ticketClosedCategoryId || null),
       ticketStaffRoleId: setupConfig ? (setupConfig.ticketStaffRoleId || null) : (config.ticketStaffRoleId || null),
       maxTicketsPerUser,
