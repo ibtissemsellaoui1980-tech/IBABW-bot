@@ -123,7 +123,7 @@ const createTicketHandler = {
       }
       const maxTicketsPerUser = setup.maxTicketsPerUser ?? config.maxTicketsPerUser ?? 3;
       const { getUserTicketCount } = await import('../services/ticket.js');
-      const currentTicketCount = await getUserTicketCount(interaction.guildId, interaction.user.id);
+      const currentTicketCount = await getUserTicketCount(interaction.guildId, interaction.user.id, setupId);
       if (maxTicketsPerUser > 0 && currentTicketCount >= maxTicketsPerUser) {
         return await replyUserError(interaction, { type: ErrorTypes.VALIDATION, message: `You have reached the maximum number of open tickets (${maxTicketsPerUser}).\\n\\nPlease close your existing tickets before creating a new one.\\n\\n**Current Tickets:** ${currentTicketCount}/${maxTicketsPerUser}` });
       }
