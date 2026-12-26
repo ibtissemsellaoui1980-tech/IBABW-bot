@@ -980,28 +980,23 @@ async function handleDeleteSystem(btnInteraction, rootInteraction, guildConfig, 
         }
     }
 
-    try {
-        const { pgConfig } = await import('../../../config/database/postgres.js');
-        if (client.db?.db?.pool && typeof client.db.db.isAvailable === 'function' && client.db.db.isAvailable()) {
-            await client.db.db.pool.query(
-                `DELETE FROM ${pgConfig.tables.tickets} WHERE guild_id = $1`,
-                [guildId]
-            );
-        }
-    } catch (ticketDeleteError) {
-        logger.warn('Could not clear ticket records from database:', ticketDeleteError.message);
-    }
+    // Removing the primary panel must not erase tickets or any additional panel setups.
 
+
+    guildConfig.ticketSetups = (guildConfig.ticketSetups || []).filter(setup => setup.id !== 'default');
     for (const key of keysToDelete) {
         delete guildConfig[key];
     }
     await setGuildConfig(client, guildId, guildConfig);
+    const remainingSetups = guildConfig.ticketSetups.length;
 
     await submitted.followUp({
         embeds: [
             successEmbed(
                 '✅ Ticket System Deleted',
-                'All ticket system configuration has been cleared. Run `/ticket setup` to set it up again.',
+                remainingSetups > 0
+                    ? `The primary ticket setup was deleted. ${remainingSetups} additional setup(s) remain active.`
+                    : 'The primary ticket setup was deleted. Run `/ticket setup` to create a new one.',
             ),
         ],
         flags: MessageFlags.Ephemeral,
@@ -1011,7 +1006,7 @@ async function handleDeleteSystem(btnInteraction, rootInteraction, guildConfig, 
         embeds: [
             new EmbedBuilder()
                 .setTitle('Ticket System Deleted')
-                .setDescription('The ticket system configuration has been cleared.')
+                .setDescription(remainingSetups > 0 ? `The primary ticket setup was deleted. ${remainingSetups} additional setup(s) remain active.` : 'The ticket system configuration has been cleared.')
                 .setColor(getColor('error'))
                 .setTimestamp(),
         ],
