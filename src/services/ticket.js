@@ -70,8 +70,8 @@ function buildTicketControlRow({ claimedBy = null } = {}) {
   );
 }
 
-export const getUserTicketCount = wrapServiceBoundary(async function getUserTicketCount(guildId, userId) {
-  return await getOpenTicketCountForUser(guildId, userId);
+export const getUserTicketCount = wrapServiceBoundary(async function getUserTicketCount(guildId, userId, setupId = null) {
+  return await getOpenTicketCountForUser(guildId, userId, setupId);
 }, {
   service: TICKET_SERVICE,
   operation: 'getUserTicketCount',
@@ -86,7 +86,7 @@ export async function createTicket(guild, member, categoryId, reason = 'No reaso
     const ticketConfig = config.tickets || {};
 
     const maxTicketsPerUser = setupConfig?.maxTicketsPerUser ?? config.maxTicketsPerUser ?? 3;
-    const currentTicketCount = await getUserTicketCount(guild.id, member.id);
+    const currentTicketCount = await getUserTicketCount(guild.id, member.id, setupConfig?.id || 'default');
     
     if (maxTicketsPerUser > 0 && currentTicketCount >= maxTicketsPerUser) {
       ticketUserError(
@@ -526,7 +526,7 @@ export async function reopenTicket(channel, reopener) {
     }
 
     const config = await getGuildConfig(channel.client, channel.guild.id);
-    const openCategoryId = config.ticketCategoryId || null;
+    const openCategoryId = ticketData.ticketCategoryId || config.ticketCategoryId || null;
     let movedToOpenCategory = false;
     let openCategoryMoveFailed = false;
     
