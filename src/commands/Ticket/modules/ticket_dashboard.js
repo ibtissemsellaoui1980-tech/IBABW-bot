@@ -62,7 +62,7 @@ function buildButtonRow(guildConfig, guildId, disabled = false, panelStatus = nu
             .setDisabled(disabled),
         new ButtonBuilder()
             .setCustomId(`ticket_cfg_delete_${guildId}`)
-            .setLabel('Delete System')
+            .setLabel('Delete Primary Setup')
             .setStyle(ButtonStyle.Danger)
             .setEmoji('🗑️')
             .setDisabled(disabled),
@@ -153,6 +153,7 @@ function buildDashboardEmbed(config, guild, panelStatus = null, ticketStats = nu
         .setColor(getColor('info'))
         .addFields(
             { name: 'Panel Status', value: panelStatusValue, inline: false },
+            { name: 'Additional Panels', value: String((config.ticketSetups || []).filter(setup => setup.id !== 'default').length), inline: true },
             { name: 'Panel Channel', value: panelChannel, inline: true },
             { name: 'Staff Role', value: staffRole, inline: true },
             { name: '\u200B', value: '\u200B', inline: true },
@@ -907,7 +908,7 @@ async function handleRepostPanel(btnInteraction, rootInteraction, guildConfig, g
 async function handleDeleteSystem(btnInteraction, rootInteraction, guildConfig, guildId, client) {
     const deleteModal = new ModalBuilder()
         .setCustomId('ticket_delete_confirm_modal')
-        .setTitle('Delete Ticket System')
+        .setTitle('Delete Primary Ticket Setup')
         .addComponents(
             new ActionRowBuilder().addComponents(
                 new TextInputBuilder()
