@@ -136,6 +136,8 @@ const panelMessage = interaction.options.getString("panel_message") || "Click th
             const maxTicketsPerUser = interaction.options.getInteger("max_tickets_per_user") ?? 3;
 const dmOnClose = interaction.options.getBoolean("dm_on_close") !== false;
 
+            const existingSetups = Array.isArray(existingConfig.ticketSetups) ? existingConfig.ticketSetups : [];
+            const setupId = existingSetups.length === 0 ? 'default' : `ts_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}`;
             const setupEmbed = createEmbed({ 
                 title: "Support Tickets", 
 description: panelMessage,
@@ -144,7 +146,7 @@ description: panelMessage,
 
             const ticketButton = new ActionRowBuilder().addComponents(
                 new ButtonBuilder()
-                    .setCustomId("create_ticket")
+                    .setCustomId(setupId === 'default' ? "create_ticket" : `create_ticket:${setupId}`)
 .setLabel(buttonLabel)
                     .setStyle(ButtonStyle.Primary)
                     .setEmoji("📩"),
@@ -158,19 +160,38 @@ description: panelMessage,
 
                 if (client.db && interaction.guildId) {
                     const currentConfig = existingConfig;
-                    currentConfig.ticketCategoryId = categoryChannel ? categoryChannel.id : null;
-                    currentConfig.ticketClosedCategoryId = closedCategoryChannel ? closedCategoryChannel.id : null;
-                    currentConfig.ticketStaffRoleId = staffRole ? staffRole.id : null;
-                    currentConfig.ticketPanelChannelId = panelChannel.id;
-                    currentConfig.ticketPanelMessageId = sentPanel?.id || null;
-                    currentConfig.ticketPanelMessage = panelMessage;
-                    currentConfig.ticketButtonLabel = buttonLabel;
-                    currentConfig.maxTicketsPerUser = maxTicketsPerUser;
-                    currentConfig.dmOnClose = dmOnClose;
+                    const setup = {
+                        id: setupId,
+                        panelChannelId: panelChannel.id,
+                        panelMessageId: sentPanel?.id || null,
+                        panelMessage,
+                        buttonLabel,
+                        ticketCategoryId: categoryChannel ? categoryChannel.id : null,
+                        ticketClosedCategoryId: closedCategoryChannel ? closedCategoryChannel.id : null,
+                        ticketStaffRoleId: staffRole ? staffRole.id : null,
+                        maxTicketsPerUser,
+                        dmOnClose,
+                        createdAt: new Date().toISOString(),
+                    };
+                    currentConfig.ticketSetups = [...existingSetups, setup];
+
+                    // Keep the first setup mirrored in legacy fields for dashboard compatibility.
+                    if (setupId === 'default') {
+                        currentConfig.ticketCategoryId = setup.ticketCategoryId;
+                        currentConfig.ticketClosedCategoryId = setup.ticketClosedCategoryId;
+                        currentConfig.ticketStaffRoleId = setup.ticketStaffRoleId;
+                        currentConfig.ticketPanelChannelId = setup.panelChannelId;
+                        currentConfig.ticketPanelMessageId = setup.panelMessageId;
+                        currentConfig.ticketPanelMessage = setup.panelMessage;
+                        currentConfig.ticketButtonLabel = setup.buttonLabel;
+                        currentConfig.maxTicketsPerUser = setup.maxTicketsPerUser;
+                        currentConfig.dmOnClose = setup.dmOnClose;
+                    }
 
                     await setGuildConfig(client, interaction.guildId, currentConfig);
                     logger.info('Ticket configuration saved', {
                         guildId: interaction.guildId,
+                        setupId,
                         categoryId: categoryChannel?.id,
                         closedCategoryId: closedCategoryChannel?.id,
                         staffRoleId: staffRole?.id,
@@ -183,7 +204,7 @@ description: panelMessage,
                     });
                 }
 
-                let successMessage = `The ticket creation panel has been sent to ${panelChannel}.`;
+                let successMessage = `Ticket setup **${existingSetups.length + 1}** has been created. The panel was sent to ${panelChannel}.\\n**Setup ID:** \`${setupId}\`\\n\\nYou can run \`/ticket setup\` again to create another independent panel.`;
                 
                 if (categoryChannel) {
                     successMessage += `New tickets will be created in the **${categoryChannel.name}** category.`;
@@ -215,6 +236,7 @@ description: panelMessage,
                     userTag: interaction.user.tag,
                     guildId: interaction.guildId,
                     panelChannelId: panelChannel.id,
+                    setupId,
                     categoryId: categoryChannel?.id,
                     closedCategoryId: closedCategoryChannel?.id,
                     staffRoleId: staffRole?.id,
