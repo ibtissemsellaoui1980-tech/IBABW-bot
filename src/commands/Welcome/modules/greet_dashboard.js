@@ -23,6 +23,7 @@ import { logger } from '../../../utils/logger.js';
 import { TitanBotError, ErrorTypes, replyUserError } from '../../../utils/errorHandler.js';
 import { getWelcomeConfig, saveWelcomeConfig } from '../../../utils/database.js';
 import { botHasPermission } from '../../../utils/permissionGuard.js';
+import { formatWelcomeMessage } from '../../../utils/welcome.js';
 
 async function deferComponent(interaction) {
     if (interaction.deferred || interaction.replied) {
@@ -47,6 +48,85 @@ async function sendEphemeralFollowUp(interaction, payload) {
     } catch (error) {
         logger.debug('Failed to send ephemeral follow-up:', error.message);
     }
+}
+
+
+async function sendGreetTest(interaction, cfg, type) {
+    const isWelcome = type === 'welcome';
+    const channelId = isWelcome ? cfg.channelId : cfg.goodbyeChannelId;
+    const enabled = isWelcome ? cfg.enabled : cfg.goodbyeEnabled;
+    const channel = channelId ? interaction.guild.channels.cache.get(channelId) : null;
+    const label = isWelcome ? 'Welcome' : 'Goodbye';
+
+    if (!enabled || !channel?.isTextBased?.()) {
+        await sendEphemeralFollowUp(interaction, {
+            content: `${label} is disabled, not configured, or its channel is unavailable. Configure it in the dashboard first.`,
+        });
+        return;
+    }
+
+    const guild = interaction.guild;
+    const user = interaction.user;
+    const formatData = { user, guild, member: interaction.member };
+    const message = formatWelcomeMessage(
+        isWelcome
+            ? cfg.welcomeMessage || cfg.welcomeEmbed?.description || 'Welcome {user} to {server}!'
+            : cfg.leaveMessage || cfg.leaveEmbed?.description || '{user.tag} has left the server.',
+        formatData,
+    );
+    const pingEnabled = isWelcome ? cfg.welcomePing : cfg.goodbyePing;
+    const pingContent = pingEnabled && !message.includes(user.toString()) ? user.toString() : null;
+    const embedConfig = isWelcome ? cfg.welcomeEmbed : cfg.leaveEmbed;
+    const title = formatWelcomeMessage(
+        embedConfig?.title || (isWelcome ? '🎉 Welcome!' : '👋 Goodbye'),
+        formatData,
+    );
+    const footer = embedConfig?.footer
+        ? formatWelcomeMessage(embedConfig.footer, formatData)
+        : `${isWelcome ? 'Welcome to' : 'Goodbye from'} ${guild.name}!`;
+    const me = guild.members.me;
+    const permissions = me ? channel.permissionsFor(me) : null;
+
+    if (!permissions?.has([PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages])) {
+        await sendEphemeralFollowUp(interaction, {
+            content: `I need View Channel and Send Messages permissions in ${channel}.`,
+        });
+        return;
+    }
+
+    if (!permissions.has(PermissionFlagsBits.EmbedLinks)) {
+        await channel.send({
+            content: [pingContent, message].filter(Boolean).join(' '),
+            allowedMentions: pingEnabled ? { users: [user.id] } : { parse: [] },
+        });
+    } else {
+        const embed = new EmbedBuilder()
+            .setColor(embedConfig?.color || getColor(isWelcome ? 'success' : 'error'))
+            .setTitle(title)
+            .setDescription(message)
+            .setThumbnail(user.displayAvatarURL())
+            .addFields(
+                { name: 'User', value: `${user.tag} (${user.id})`, inline: true },
+                { name: 'Member Count', value: guild.memberCount.toString(), inline: true },
+            )
+            .setTimestamp()
+            .setFooter({ text: footer });
+
+        const image = isWelcome
+            ? cfg.welcomeImage || embedConfig?.image?.url
+            : typeof embedConfig?.image === 'string' ? embedConfig.image : embedConfig?.image?.url;
+        if (image) embed.setImage(image);
+
+        await channel.send({
+            content: pingContent,
+            embeds: [embed],
+            allowedMentions: pingEnabled ? { users: [user.id] } : { parse: [] },
+        });
+    }
+
+    await sendEphemeralFollowUp(interaction, {
+        content: `${label} test sent to ${channel}.`,
+    });
 }
 
 function buildDashboardEmbed(cfg, guild) {
@@ -149,6 +229,20 @@ function buildButtonRow(cfg, guildId, disabled = false) {
                 .setLabel('Ping Goodbye')
                 .setStyle(goodbyePingOn ? ButtonStyle.Primary : ButtonStyle.Secondary)
                 .setEmoji('🔔')
+                .setDisabled(disabled),
+        ),
+        new ActionRowBuilder().addComponents(
+            new ButtonBuilder()
+                .setCustomId(`greet_cfg_test_welcome_${guildId}`)
+                .setLabel('Test Welcome')
+                .setStyle(ButtonStyle.Success)
+                .setEmoji('🧪')
+                .setDisabled(disabled),
+            new ButtonBuilder()
+                .setCustomId(`greet_cfg_test_goodbye_${guildId}`)
+                .setLabel('Test Goodbye')
+                .setStyle(ButtonStyle.Danger)
+                .setEmoji('🧪')
                 .setDisabled(disabled),
         ),
     ];
@@ -259,7 +353,9 @@ export default {
                     (i.customId === `greet_cfg_toggle_welcome_${guildId}` ||
                         i.customId === `greet_cfg_toggle_goodbye_${guildId}` ||
                         i.customId === `greet_cfg_ping_welcome_${guildId}` ||
-                        i.customId === `greet_cfg_ping_goodbye_${guildId}`),
+                        i.customId === `greet_cfg_ping_goodbye_${guildId}` ||
+                        i.customId === `greet_cfg_test_welcome_${guildId}` ||
+                        i.customId === `greet_cfg_test_goodbye_${guildId}`),
                 time: 600_000,
             });
 
@@ -315,6 +411,10 @@ export default {
                                 ),
                             ],
                         });
+                    } else if (customId === `greet_cfg_test_welcome_${guildId}`) {
+                        await sendGreetTest(btnInteraction, cfg, 'welcome');
+                    } else if (customId === `greet_cfg_test_goodbye_${guildId}`) {
+                        await sendGreetTest(btnInteraction, cfg, 'goodbye');
                     }
 
                     await refreshDashboard(interaction, cfg, guildId);
