@@ -55,6 +55,7 @@ function buildDashboardEmbed(cfg, guild) {
             { name: 'XP Cooldown', value: `\`${cooldown}s\``, inline: true },
             { name: '\u200B', value: '\u200B', inline: true },
             { name: 'Level-up Message', value: msgPreview, inline: false },
+            { name: 'Role Reward Message', value: cfg.levelRoleMessage ? `\`${cfg.levelRoleMessage.length > 60 ? cfg.levelRoleMessage.substring(0, 60) + '…' : cfg.levelRoleMessage}\`` : '`Not set`', inline: false },
             { name: 'Role Rewards', value: rewardsValue, inline: false },
             { name: 'Ignored Channels', value: ignoredChValue, inline: true },
             { name: 'Ignored Roles', value: ignoredRoValue, inline: true },
@@ -78,6 +79,11 @@ function buildSelectMenu(guildId) {
                 .setDescription('Customise the message shown when a user levels up')
                 .setValue('message')
                 .setEmoji('💬'),
+            new StringSelectMenuOptionBuilder()
+                .setLabel('Edit Role Reward Message')
+                .setDescription('Set a message sent only when a role reward is actually given')
+                .setValue('role_message')
+                .setEmoji('🎁'),
             new StringSelectMenuOptionBuilder()
                 .setLabel('Set XP Range')
                 .setDescription('Set the minimum and maximum XP rewarded per message')
@@ -175,6 +181,9 @@ export default {
                             break;
                         case 'message':
                             await handleMessage(selectInteraction, interaction, cfg, guildId, client);
+                            break;
+                        case 'role_message':
+                            await handleRoleMessage(selectInteraction, interaction, cfg, guildId, client);
                             break;
                         case 'xp_range':
                             await handleXpRange(selectInteraction, interaction, cfg, guildId, client);
@@ -532,6 +541,44 @@ async function handleIgnoreRoles(selectInteraction, rootInteraction, cfg, guildI
         flags: MessageFlags.Ephemeral,
     });
 
+    await refreshDashboard(rootInteraction, cfg, guildId);
+}
+
+
+async function handleRoleMessage(selectInteraction, rootInteraction, cfg, guildId, client) {
+    const modal = new ModalBuilder()
+        .setCustomId(`level_cfg_role_message_${guildId}`)
+        .setTitle('🎁 Edit Role Reward Message')
+        .addComponents(
+            new ActionRowBuilder().addComponents(
+                new TextInputBuilder()
+                    .setCustomId('role_message_input')
+                    .setLabel('Message: {user}, {level}, {levelrole}')
+                    .setStyle(TextInputStyle.Paragraph)
+                    .setValue(cfg.levelRoleMessage || '{user} earned the {levelrole} role!')
+                    .setMaxLength(500)
+                    .setMinLength(1)
+                    .setRequired(true)
+                    .setPlaceholder('{user} earned the {levelrole} role!'),
+            ),
+        );
+    await selectInteraction.showModal(modal);
+    const submitted = await selectInteraction.awaitModalSubmit({
+        filter: i => i.customId === `level_cfg_role_message_${guildId}` && i.user.id === selectInteraction.user.id,
+        time: 120_000,
+    }).catch(() => null);
+    if (!submitted) return;
+    const newMessage = submitted.fields.getTextInputValue('role_message_input').trim();
+    cfg.levelRoleMessage = newMessage;
+    await saveLevelingConfig(client, guildId, cfg);
+    const preview = newMessage
+        .replace(/{user}/g, '@User')
+        .replace(/{level}/g, '10')
+        .replace(/{levelrole}/g, 'Example Role');
+    await submitted.reply({
+        embeds: [successEmbed('Role Reward Message Updated', `This message will only be sent when a role reward is successfully given.\\n**Preview:** ${preview}`)],
+        flags: MessageFlags.Ephemeral,
+    });
     await refreshDashboard(rootInteraction, cfg, guildId);
 }
 
