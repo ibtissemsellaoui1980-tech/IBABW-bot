@@ -720,7 +720,7 @@ class TitanBot extends Client {
           if (String(entry.guildId) !== guildId || !entry.playerId || !entry.player || !entry.tier || !entry.gamemode) continue;
           const key = String(entry.playerId) + ':' + String(entry.gamemode);
           const tier = String(entry.tier).toUpperCase();
-          if (!tierOrder.includes(tier) || String(entry.gamemode).toLowerCase() === 'combo') continue;
+          if (!tierOrder.includes(tier) || /combo/i.test(String(entry.gamemode || ''))) continue;
           const previousPeak = peakTiers.get(key);
           if (!previousPeak || tierOrder.indexOf(tier) < tierOrder.indexOf(previousPeak)) peakTiers.set(key, tier);
           const record = {
