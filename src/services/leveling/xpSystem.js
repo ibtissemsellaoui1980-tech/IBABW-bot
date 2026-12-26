@@ -53,6 +53,9 @@ export const addXp = wrapServiceBoundary(async function addXp(client, guild, mem
       if (config.announceLevelUp) {
         await sendLevelUpAnnouncement(guild, member, levelData, config, earnedRoleNames);
       }
+      if (earnedRoleNames.length > 0 && config.levelRoleMessage) {
+        await sendRoleRewardAnnouncement(guild, member, levelData, config, earnedRoleNames);
+      }
 
       try {
         await logEvent({
@@ -110,6 +113,30 @@ async function awardRoleReward(guild, member, roleId, level) {
   } catch (error) {
     logger.error(`Failed to award role reward to ${member.user.id}:`, error);
     return null;
+  }
+}
+
+
+async function sendRoleRewardAnnouncement(guild, member, levelData, config, earnedRoleNames) {
+  try {
+    const channel = config.levelUpChannel
+      ? guild.channels.cache.get(config.levelUpChannel)
+      : guild.systemChannel;
+    if (!channel || !channel.isTextBased()) return;
+    const permissions = channel.permissionsFor(guild.members.me);
+    if (!permissions || !permissions.has('SendMessages')) {
+      logger.warn(`Missing permission to send role reward message in ${channel.id}`);
+      return;
+    }
+    const message = config.levelRoleMessage
+      .replace(/{user}/g, member.toString())
+      .replace(/{level}/g, String(levelData.level))
+      .replace(/{levelrole}/g, earnedRoleNames.join(', '))
+      .replace(/{xp}/g, String(levelData.xp))
+      .replace(/{xpNeeded}/g, String(getXpForLevel(levelData.level + 1)));
+    await channel.send(message);
+  } catch (error) {
+    logger.error('Error sending role reward announcement:', error);
   }
 }
 
