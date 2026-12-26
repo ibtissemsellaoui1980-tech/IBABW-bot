@@ -318,7 +318,7 @@ async function registerTierTestingGuildCommands(client, clientId, overflowComman
             const route = `/applications/${clientId}/guilds/${guild.id}/commands`;
             const existing = await client.rest.get(route);
             const retained = (Array.isArray(existing) ? existing : [])
-                .filter(command => !guildOnlyNames.has(command.name));
+                .filter(command => !guildOnlyNames.has(command.name) && command.name !== 'verify');
 
             await client.rest.put(route, { body: [...retained, ...guildOnlyCommands] });
             logger.info(`Registered ${tierCommands.length} guild-scoped command(s) and ${overflowCommands.length} overflow command(s) in guild ${guild.id}.`);
