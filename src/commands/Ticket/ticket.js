@@ -136,7 +136,20 @@ const panelMessage = interaction.options.getString("panel_message") || "Click th
             const maxTicketsPerUser = interaction.options.getInteger("max_tickets_per_user") ?? 3;
 const dmOnClose = interaction.options.getBoolean("dm_on_close") !== false;
 
-            const existingSetups = Array.isArray(existingConfig.ticketSetups) ? existingConfig.ticketSetups : [];
+            const existingSetups = Array.isArray(existingConfig.ticketSetups)
+                ? existingConfig.ticketSetups
+                : (existingConfig.ticketPanelChannelId ? [{
+                    id: 'default',
+                    panelChannelId: existingConfig.ticketPanelChannelId,
+                    panelMessageId: existingConfig.ticketPanelMessageId || null,
+                    panelMessage: existingConfig.ticketPanelMessage || 'Click the button below to create a support ticket.',
+                    buttonLabel: existingConfig.ticketButtonLabel || 'Create Ticket',
+                    ticketCategoryId: existingConfig.ticketCategoryId || null,
+                    ticketClosedCategoryId: existingConfig.ticketClosedCategoryId || null,
+                    ticketStaffRoleId: existingConfig.ticketStaffRoleId || null,
+                    maxTicketsPerUser: existingConfig.maxTicketsPerUser ?? 3,
+                    dmOnClose: existingConfig.dmOnClose !== false,
+                }] : []);
             const setupId = existingSetups.length === 0 ? 'default' : `ts_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}`;
             const setupEmbed = createEmbed({ 
                 title: "Support Tickets", 
