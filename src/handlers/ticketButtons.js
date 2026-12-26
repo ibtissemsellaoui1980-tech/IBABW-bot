@@ -104,31 +104,32 @@ async function ensureTicketPermission(interaction, client, actionLabel, options 
 
 const createTicketHandler = {
   name: 'create_ticket',
-  async execute(interaction, client) {
+  async execute(interaction, client, args = []) {
     try {
       if (!(await ensureGuildContext(interaction))) return;
-
       const rateLimitKey = `${interaction.user.id}:create_ticket`;
       const allowed = await checkRateLimit(rateLimitKey, 3, 60000);
       if (!allowed) {
         await replyUserError(interaction, { type: ErrorTypes.RATE_LIMIT, message: 'You are creating tickets too quickly. Please wait a minute and try again.' });
         return;
       }
-
       const config = await getGuildConfig(client, interaction.guildId);
-      const maxTicketsPerUser = config.maxTicketsPerUser || 3;
-      
+      const setupId = args[0] || 'default';
+      const setup = setupId === 'default'
+        ? { id: 'default', ticketCategoryId: config.ticketCategoryId || null, ticketClosedCategoryId: config.ticketClosedCategoryId || null, ticketStaffRoleId: config.ticketStaffRoleId || null, maxTicketsPerUser: config.maxTicketsPerUser ?? 3, dmOnClose: config.dmOnClose !== false }
+        : (config.ticketSetups || []).find(item => item.id === setupId);
+      if (!setup) {
+        return await replyUserError(interaction, { type: ErrorTypes.CONFIGURATION, message: 'This ticket panel is no longer configured. Please contact a server administrator.' });
+      }
+      const maxTicketsPerUser = setup.maxTicketsPerUser ?? config.maxTicketsPerUser ?? 3;
       const { getUserTicketCount } = await import('../services/ticket.js');
       const currentTicketCount = await getUserTicketCount(interaction.guildId, interaction.user.id);
-      
-      if (currentTicketCount >= maxTicketsPerUser) {
-        return await replyUserError(interaction, { type: ErrorTypes.UNKNOWN, message: `You have reached the maximum number of open tickets (${maxTicketsPerUser}).\n\nPlease close your existing tickets before creating a new one.\n\n**Current Tickets:** ${currentTicketCount}/${maxTicketsPerUser}` });
+      if (maxTicketsPerUser > 0 && currentTicketCount >= maxTicketsPerUser) {
+        return await replyUserError(interaction, { type: ErrorTypes.VALIDATION, message: `You have reached the maximum number of open tickets (${maxTicketsPerUser}).\\n\\nPlease close your existing tickets before creating a new one.\\n\\n**Current Tickets:** ${currentTicketCount}/${maxTicketsPerUser}` });
       }
-      
       const modal = new ModalBuilder()
-        .setCustomId('create_ticket_modal')
+        .setCustomId(setupId === 'default' ? 'create_ticket_modal' : `create_ticket_modal:${setupId}`)
         .setTitle('Create a Ticket');
-
       const reasonInput = new TextInputBuilder()
         .setCustomId('reason')
         .setLabel('Why are you creating this ticket?')
@@ -136,10 +137,7 @@ const createTicketHandler = {
         .setPlaceholder('Describe your issue...')
         .setRequired(true)
         .setMaxLength(1000);
-
-      const actionRow = new ActionRowBuilder().addComponents(reasonInput);
-      modal.addComponents(actionRow);
-
+      modal.addComponents(new ActionRowBuilder().addComponents(reasonInput));
       await interaction.showModal(modal);
     } catch (error) {
       logger.error('Error creating ticket modal:', error);
@@ -152,31 +150,26 @@ const createTicketHandler = {
 
 const createTicketModalHandler = {
   name: 'create_ticket_modal',
-  async execute(interaction, client) {
+  async execute(interaction, client, args = []) {
     try {
       if (!(await ensureGuildContext(interaction))) return;
-
       const deferSuccess = await InteractionHelper.safeDefer(interaction, { flags: MessageFlags.Ephemeral });
       if (!deferSuccess) return;
-      
-      const reason = interaction.fields.getTextInputValue('reason');
+      const setupId = args[0] || 'default';
       const config = await getGuildConfig(client, interaction.guildId);
-      const categoryId = config.ticketCategoryId || null;
-      
-      const { channel } = await createTicket(
-        interaction.guild,
-        interaction.member,
-        categoryId,
-        reason
-      );
+      const setup = setupId === 'default'
+        ? { id: 'default', ticketCategoryId: config.ticketCategoryId || null, ticketClosedCategoryId: config.ticketClosedCategoryId || null, ticketStaffRoleId: config.ticketStaffRoleId || null, maxTicketsPerUser: config.maxTicketsPerUser ?? 3, dmOnClose: config.dmOnClose !== false }
+        : (config.ticketSetups || []).find(item => item.id === setupId);
+      if (!setup) {
+        return await replyUserError(interaction, { type: ErrorTypes.CONFIGURATION, message: 'This ticket setup no longer exists. Please use another ticket panel.' });
+      }
+      const reason = interaction.fields.getTextInputValue('reason');
+      const { channel } = await createTicket(interaction.guild, interaction.member, setup.ticketCategoryId || null, reason, 'none', setup);
       await interaction.editReply({
-        embeds: [successEmbed(
-          'Ticket Created',
-          `Your ticket has been created in ${channel}!`
-        )]
+        embeds: [successEmbed('Ticket Created', `Your ticket has been created in ${channel}!`)]
       });
     } catch (error) {
-      await handleInteractionError(interaction, error, { type: 'button', handler: 'ticket', customId: interaction.customId });
+      await handleInteractionError(interaction, error, { type: 'modal', handler: 'ticket', customId: interaction.customId });
     }
   }
 };
