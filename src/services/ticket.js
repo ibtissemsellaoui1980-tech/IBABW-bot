@@ -79,12 +79,13 @@ export const getUserTicketCount = wrapServiceBoundary(async function getUserTick
   context: {},
 });
 
-export async function createTicket(guild, member, categoryId, reason = 'No reason provided', priority = 'none') {
+export async function createTicket(guild, member, categoryId, reason = 'No reason provided', priority = 'none', setupConfig = null) {
   try {
-    const config = await getGuildConfig(guild.client, guild.id);
+    const guildConfig = await getGuildConfig(guild.client, guild.id);
+    const config = setupConfig ? { ...guildConfig, ...setupConfig } : guildConfig;
     const ticketConfig = config.tickets || {};
-    
-    const maxTicketsPerUser = config.maxTicketsPerUser ?? 3;
+
+    const maxTicketsPerUser = setupConfig?.maxTicketsPerUser ?? config.maxTicketsPerUser ?? 3;
     const currentTicketCount = await getUserTicketCount(guild.id, member.id);
     
     if (maxTicketsPerUser > 0 && currentTicketCount >= maxTicketsPerUser) {
@@ -166,6 +167,12 @@ export async function createTicket(guild, member, categoryId, reason = 'No reaso
       claimedBy: null,
       priority: priority || 'none',
       reason,
+      setupId: setupConfig?.id || 'default',
+      ticketCategoryId: setupConfig?.ticketCategoryId ?? categoryId ?? null,
+      ticketClosedCategoryId: setupConfig?.ticketClosedCategoryId ?? config.ticketClosedCategoryId ?? null,
+      ticketStaffRoleId: setupConfig?.ticketStaffRoleId ?? config.ticketStaffRoleId ?? null,
+      maxTicketsPerUser,
+      dmOnClose: setupConfig?.dmOnClose ?? config.dmOnClose ?? true,
     };
     
     await saveTicketData(guild.id, channel.id, ticketData);
@@ -241,8 +248,8 @@ export async function closeTicket(channel, closer, reason = 'No reason provided'
     const ticketData = requireTicket(await getTicketData(channel.guild.id, channel.id), channel);
     
     const config = await getGuildConfig(channel.client, channel.guild.id);
-    const dmOnClose = config.dmOnClose !== false;
-    const closedCategoryId = config.ticketClosedCategoryId || null;
+    const dmOnClose = ticketData.dmOnClose ?? config.dmOnClose !== false;
+    const closedCategoryId = ticketData.ticketClosedCategoryId || config.ticketClosedCategoryId || null;
     let movedToClosedCategory = false;
     
     ticketData.status = 'closed';
