@@ -169,8 +169,8 @@ export async function createTicket(guild, member, categoryId, reason = 'No reaso
       reason,
       setupId: setupConfig?.id || 'default',
       ticketCategoryId: setupConfig?.ticketCategoryId ?? categoryId ?? null,
-      ticketClosedCategoryId: setupConfig?.ticketClosedCategoryId ?? config.ticketClosedCategoryId ?? null,
-      ticketStaffRoleId: setupConfig?.ticketStaffRoleId ?? config.ticketStaffRoleId ?? null,
+      ticketClosedCategoryId: setupConfig ? (setupConfig.ticketClosedCategoryId || null) : (config.ticketClosedCategoryId || null),
+      ticketStaffRoleId: setupConfig ? (setupConfig.ticketStaffRoleId || null) : (config.ticketStaffRoleId || null),
       maxTicketsPerUser,
       dmOnClose: setupConfig?.dmOnClose ?? config.dmOnClose ?? true,
     };
@@ -249,7 +249,7 @@ export async function closeTicket(channel, closer, reason = 'No reason provided'
     
     const config = await getGuildConfig(channel.client, channel.guild.id);
     const dmOnClose = ticketData.dmOnClose ?? config.dmOnClose !== false;
-    const closedCategoryId = ticketData.ticketClosedCategoryId || config.ticketClosedCategoryId || null;
+    const closedCategoryId = ticketData.setupId ? ticketData.ticketClosedCategoryId : (config.ticketClosedCategoryId || null);
     let movedToClosedCategory = false;
     
     ticketData.status = 'closed';
@@ -526,7 +526,7 @@ export async function reopenTicket(channel, reopener) {
     }
 
     const config = await getGuildConfig(channel.client, channel.guild.id);
-    const openCategoryId = ticketData.ticketCategoryId || config.ticketCategoryId || null;
+    const openCategoryId = ticketData.setupId ? ticketData.ticketCategoryId : (config.ticketCategoryId || null);
     let movedToOpenCategory = false;
     let openCategoryMoveFailed = false;
     
