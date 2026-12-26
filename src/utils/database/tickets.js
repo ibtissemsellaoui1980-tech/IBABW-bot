@@ -25,8 +25,9 @@ export async function getOpenTicketCountForUser(guildId, userId, setupId = null)
                 `SELECT COUNT(*)::int AS count FROM ${pgConfig.tables.tickets}
                  WHERE guild_id = $1
                    AND data->>'userId' = $2
-                   AND data->>'status' = 'open'`,
-                [guildId, userId],
+                   AND data->>'status' = 'open'
+                   AND ($3::text IS NULL OR COALESCE(data->>'setupId', 'default') = $3)`,
+                [guildId, userId, setupId],
             );
 
             return Number(result.rows?.[0]?.count || 0);
