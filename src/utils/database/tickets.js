@@ -13,7 +13,7 @@ export async function getTicketData(guildId, channelId) {
     return await db.get(key);
 }
 
-export async function getOpenTicketCountForUser(guildId, userId) {
+export async function getOpenTicketCountForUser(guildId, userId, setupId = null) {
     try {
         if (!db.initialized) {
             await db.initialize();
@@ -39,7 +39,7 @@ export async function getOpenTicketCountForUser(guildId, userId) {
             for (const key of ticketKeys) {
                 if (key.endsWith(':counter')) continue;
                 const ticket = await getFromDb(key, null);
-                if (ticket && ticket.userId === userId && ticket.status === 'open') {
+                if (ticket && ticket.userId === userId && ticket.status === 'open' && (!setupId || (ticket.setupId || 'default') === setupId)) {
                     count += 1;
                 }
             }
