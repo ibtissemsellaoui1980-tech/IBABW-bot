@@ -129,12 +129,22 @@ async function sendLevelUpAnnouncement(guild, member, levelData, config, earnedR
       return;
     }
 
-    const message = config.levelUpMessage
+    let message = config.levelUpMessage
       .replace(/{user}/g, member.toString())
       .replace(/{level}/g, levelData.level)
       .replace(/{xp}/g, levelData.xp)
-      .replace(/{xpNeeded}/g, getXpForLevel(levelData.level + 1))
-      .replace(/{levelrole}/g, earnedRoleNames.join(', '));
+      .replace(/{xpNeeded}/g, getXpForLevel(levelData.level + 1));
+
+    if (earnedRoleNames.length > 0) {
+      message = message.replace(/{levelrole}/g, earnedRoleNames.join(', '));
+    } else {
+      // Remove the entire optional reward sentence when no role was awarded.
+      message = message
+        .replace(/[^.!?\\n]*\\b(?:you\\s+also\\s+earned|you\\s+earned|also\\s+earned)\\s*\\{levelrole\\}[^.!?\\n]*[.!?]?/gi, '')
+        .replace(/{levelrole}/g, '');
+    }
+
+    message = message.replace(/\\s{2,}/g, ' ').trim();
 
     await levelUpChannel.send(message).catch(error => {
       logger.error(`Failed to send level up message in channel ${levelUpChannel.id}:`, error);
