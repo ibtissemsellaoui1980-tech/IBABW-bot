@@ -144,6 +144,8 @@ function buildDashboardEmbed(config, guild, panelStatus = null, ticketStats = nu
     const rawMsg = config.ticketPanelMessage || 'Click the button below to create a support ticket.';
     const panelMsg = `\`${rawMsg.length > 60 ? rawMsg.substring(0, 60) + '…' : rawMsg}\``;
     const btnLabel = `\`${config.ticketButtonLabel || 'Create Ticket'}\``;
+    const buttonColor = config.ticketButtonStyle || 'primary';
+    const buttonEmoji = config.ticketButtonEmoji || '📩';
 
     let panelStatusValue = formatPanelStatusField(panelStatus);
 
@@ -168,6 +170,8 @@ function buildDashboardEmbed(config, guild, panelStatus = null, ticketStats = nu
             { name: '\u200B', value: '\u200B', inline: true },
             { name: 'Panel Message', value: panelMsg, inline: false },
             { name: 'Button Label', value: btnLabel, inline: true },
+            { name: 'Button Color', value: buttonColor.charAt(0).toUpperCase() + buttonColor.slice(1), inline: true },
+            { name: 'Button Emoji', value: buttonEmoji, inline: true },
             { name: 'Max Tickets/User', value: (config.maxTicketsPerUser ?? 3) === 0 ? 'Infinite' : String(config.maxTicketsPerUser ?? 3), inline: true },
             { name: 'DM on Close', value: config.dmOnClose !== false ? 'Enabled' : 'Disabled', inline: true },
             { name: 'Ticket Logs Channel', value: ticketLogsChannel, inline: true },
@@ -196,6 +200,16 @@ function buildSelectMenu(guildId) {
                 .setDescription('Change the label on the Create Ticket button')
                 .setValue('button_label')
                 .setEmoji('🏷️'),
+            new StringSelectMenuOptionBuilder()
+                .setLabel('Change Button Color')
+                .setDescription('Choose blue, grey, green, or red for the ticket button')
+                .setValue('button_color')
+                .setEmoji('🎨'),
+            new StringSelectMenuOptionBuilder()
+                .setLabel('Change Button Emoji')
+                .setDescription('Change the emoji displayed on the ticket button')
+                .setValue('button_emoji')
+                .setEmoji('😀'),
             new StringSelectMenuOptionBuilder()
                 .setLabel('Change Open Tickets Category')
                 .setDescription('Category where new tickets are created')
@@ -305,6 +319,12 @@ export default {
                             break;
                         case 'button_label':
                             await handleButtonLabel(selectInteraction, interaction, guildConfig, guildId, client);
+                            break;
+                        case 'button_color':
+                            await handleButtonColor(selectInteraction, interaction, guildConfig, guildId, client);
+                            break;
+                        case 'button_emoji':
+                            await handleButtonEmoji(selectInteraction, interaction, guildConfig, guildId, client);
                             break;
                         case 'staff_role':
                             await handleStaffRole(selectInteraction, interaction, guildConfig, guildId, client);
@@ -456,6 +476,81 @@ async function handleButtonLabel(selectInteraction, rootInteraction, guildConfig
         flags: MessageFlags.Ephemeral,
     });
 
+    await refreshDashboard(rootInteraction, guildConfig, guildId, client);
+}
+
+async function handleButtonColor(selectInteraction, rootInteraction, guildConfig, guildId, client) {
+    await selectInteraction.deferUpdate();
+
+    const colorSelect = new StringSelectMenuBuilder()
+        .setCustomId('ticket_cfg_button_color')
+        .setPlaceholder('Choose the ticket button color...')
+        .addOptions(
+            { label: 'Blue', value: 'primary', emoji: '🔵', default: (guildConfig.ticketButtonStyle || 'primary') === 'primary' },
+            { label: 'Grey', value: 'secondary', emoji: '⚪', default: guildConfig.ticketButtonStyle === 'secondary' },
+            { label: 'Green', value: 'success', emoji: '🟢', default: guildConfig.ticketButtonStyle === 'success' },
+            { label: 'Red', value: 'danger', emoji: '🔴', default: guildConfig.ticketButtonStyle === 'danger' },
+        );
+
+    await selectInteraction.followUp({
+        embeds: [new EmbedBuilder().setTitle('🎨 Change Button Color').setDescription('Choose the color for the Create Ticket button.').setColor(getColor('info'))],
+        components: [new ActionRowBuilder().addComponents(colorSelect)],
+        flags: MessageFlags.Ephemeral,
+    });
+
+    const collector = rootInteraction.channel.createMessageComponentCollector({
+        componentType: ComponentType.StringSelect,
+        filter: i => i.user.id === selectInteraction.user.id && i.customId === 'ticket_cfg_button_color',
+        time: 60_000,
+        max: 1,
+    });
+
+    collector.on('collect', async colorInteraction => {
+        await colorInteraction.deferUpdate();
+        guildConfig.ticketButtonStyle = colorInteraction.values[0];
+        await setGuildConfig(client, guildId, guildConfig);
+        const panelUpdated = await updateLivePanel(client, rootInteraction.guild, guildConfig, guildId);
+        await colorInteraction.followUp({
+            embeds: [successEmbed('Button Color Updated', `The ticket button color is now **${guildConfig.ticketButtonStyle}**.${panelUpdated ? '\\nThe live ticket panel has been refreshed.' : '\\nUse **Repost Panel** if the live panel could not be found.'}`)],
+            flags: MessageFlags.Ephemeral,
+        });
+        await refreshDashboard(rootInteraction, guildConfig, guildId, client);
+    });
+}
+
+async function handleButtonEmoji(selectInteraction, rootInteraction, guildConfig, guildId, client) {
+    const modal = new ModalBuilder()
+        .setCustomId('ticket_cfg_button_emoji')
+        .setTitle('😀 Change Button Emoji')
+        .addComponents(
+            new ActionRowBuilder().addComponents(
+                new TextInputBuilder()
+                    .setCustomId('button_emoji_input')
+                    .setLabel('Emoji (leave empty to use 📩)')
+                    .setStyle(TextInputStyle.Short)
+                    .setValue(guildConfig.ticketButtonEmoji || '📩')
+                    .setMaxLength(100)
+                    .setRequired(false)
+                    .setPlaceholder('📩'),
+            ),
+        );
+
+    await selectInteraction.showModal(modal);
+    const submitted = await selectInteraction.awaitModalSubmit({
+        filter: i => i.customId === 'ticket_cfg_button_emoji' && i.user.id === selectInteraction.user.id,
+        time: 120_000,
+    }).catch(() => null);
+    if (!submitted) return;
+
+    const newEmoji = submitted.fields.getTextInputValue('button_emoji_input').trim() || '📩';
+    guildConfig.ticketButtonEmoji = newEmoji;
+    await setGuildConfig(client, guildId, guildConfig);
+    const panelUpdated = await updateLivePanel(client, rootInteraction.guild, guildConfig, guildId);
+
+    await submitted.reply({
+        embeds: [successEmbed('Button Emoji Updated', `The ticket button emoji is now ${newEmoji}.${panelUpdated ? '\\nThe live ticket panel has been refreshed.' : '\\nUse **Repost Panel** if the live panel could not be found.'}`)],
+        flags: MessageFlags.Ephemeral,
+    });
     await refreshDashboard(rootInteraction, guildConfig, guildId, client);
 }
 
