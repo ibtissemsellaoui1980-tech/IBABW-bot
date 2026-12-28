@@ -58,7 +58,7 @@ export async function applyBotNameStyle(client, guild) {
       body: toDiscordPayload(style)
     });
 
-    const member = await client.rest.get('/guilds/' + guild.id + '/members/@me');
+    const member = await client.rest.get('/guilds/' + guild.id + '/members/' + client.user.id);
 
     if (matchesStyle(member, style)) {
       logger.info(
