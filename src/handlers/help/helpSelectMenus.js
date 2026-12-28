@@ -181,9 +181,11 @@ async function createCategoryCommandsMenu(category, client) {
 
     const embed = createEmbed({
         title: `${icon} ${categoryName} Commands`,
-        description: categoryCommands.length > 0
-            ? `Click any command mention below to use it.`
-            : `No commands found in the **${categoryName}** category.`
+        description: isTierTestingCategory
+            ? `Click any command mention below to use it.\\n\\n**Note:** Tier Testing commands are only available in configured guilds.`
+            : categoryCommands.length > 0
+                ? `Click any command mention below to use it.`
+                : `No commands found in the **${categoryName}** category.`
     });
 
     if (categoryCommands.length > 0) {
