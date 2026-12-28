@@ -67,6 +67,7 @@ export function startLavalinkDiagnostics(client) {
         const players = getPlayerSnapshot(client);
         const disconnectedNodes = nodes.filter((node) => !node.connected).map((node) => node.name);
         const stalledPlayers = [];
+        const snapshotTime = Date.now();
 
         for (const player of players) {
             const previous = previousPlayers.get(player.guildId);
@@ -74,6 +75,7 @@ export function startLavalinkDiagnostics(client) {
             if (
                 previous
                 && hasPosition
+                && snapshotTime - previous.checkedAt >= DIAGNOSTIC_INTERVAL_MS - 5000
                 && previous.track === player.track
                 && player.playing
                 && !player.paused
@@ -91,6 +93,7 @@ export function startLavalinkDiagnostics(client) {
             previousPlayers.set(player.guildId, {
                 track: player.track,
                 positionMs: player.positionMs,
+                checkedAt: snapshotTime,
             });
         }
 
