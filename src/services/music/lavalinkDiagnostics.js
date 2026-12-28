@@ -8,7 +8,7 @@ function getNodeName(node) {
 }
 
 function getPlayerNodeName(player) {
-    return getNodeName(player?.node || player?. LavalinkNode || null);
+    return getNodeName(player?.node || null);
 }
 
 function getTrackTitle(player) {
