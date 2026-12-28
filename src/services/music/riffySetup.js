@@ -39,6 +39,11 @@ export function initializeMusic(client) {
 
     setupPlayerHandler(client);
 
+    // Riffy needs the Discord client ID after the gateway is ready to manage voice connections.
+    client.once('ready', () => {
+        initRiffyAfterReady(client);
+    });
+
     client.on('raw', (packet) => {
         if (
             ![
