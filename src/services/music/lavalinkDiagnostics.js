@@ -52,6 +52,7 @@ function getPlayerSnapshot(client) {
 }
 
 export function startLavalinkDiagnostics(client) {
+    const previousPlayers = new Map();
     const configuredNodes = lavalinkConfig.nodes.map((node) => ({
         name: node.name || 'unnamed',
         endpoint: node.host && node.port ? `${node.host}:${node.port}` : 'unknown',
@@ -65,11 +66,43 @@ export function startLavalinkDiagnostics(client) {
         const nodes = getNodeSnapshot(client);
         const players = getPlayerSnapshot(client);
         const disconnectedNodes = nodes.filter((node) => !node.connected).map((node) => node.name);
+        const stalledPlayers = [];
+
+        for (const player of players) {
+            const previous = previousPlayers.get(player.guildId);
+            const hasPosition = typeof player.positionMs === 'number';
+            if (
+                previous
+                && hasPosition
+                && previous.track === player.track
+                && player.playing
+                && !player.paused
+                && Math.abs(player.positionMs - previous.positionMs) <= 1000
+            ) {
+                stalledPlayers.push({
+                    guildId: player.guildId,
+                    node: player.node,
+                    track: player.track,
+                    positionMs: player.positionMs,
+                    intervalMs: DIAGNOSTIC_INTERVAL_MS,
+                });
+            }
+
+            previousPlayers.set(player.guildId, {
+                track: player.track,
+                positionMs: player.positionMs,
+            });
+        }
+
+        for (const stalled of stalledPlayers) {
+            logger.error(`[Lavalink Diagnostics] PLAYBACK_NOT_ADVANCING ${JSON.stringify(stalled)}`);
+        }
 
         logger.info(`[Lavalink Diagnostics] Snapshot (${reason}): ${JSON.stringify({
             connectedNodes: nodes.filter((node) => node.connected).length,
             totalNodes: nodes.length,
             disconnectedNodes,
+            stalledPlayers,
             nodes,
             activePlayers: players,
         })}`);
