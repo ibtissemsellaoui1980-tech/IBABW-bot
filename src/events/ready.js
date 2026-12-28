@@ -43,7 +43,7 @@ export default {
 
         if (!botNameChanged) return;
 
-        startupLog("Bot account name changed; reapplying the yellow/black display-name style.");
+        startupLog("Bot account name changed; reapplying per-guild display-name styles.");
         setTimeout(() => {
           applyBotNameStyleToAllGuilds(client);
         }, 1500);
