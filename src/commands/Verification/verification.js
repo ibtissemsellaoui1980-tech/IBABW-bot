@@ -183,8 +183,40 @@ async function handleSetup(interaction, guild, client) {
         );
     }
 
+    if (!botMember.permissions.has(PermissionFlagsBits.ManageChannels)) {
+        throw createError(
+            "Missing ManageChannels permission",
+            ErrorTypes.PERMISSION,
+            "I need **Manage Channels** to configure the unverified role's channel visibility.",
+            { missingPermission: "ManageChannels" }
+        );
+    }
+
     const guildConfig = await getGuildConfig(client, guild.id);
     await InteractionHelper.safeDefer(interaction);
+
+    let protectedChannelCount = 0;
+    const permissionFailures = [];
+    for (const channel of guild.channels.cache.values()) {
+        if (!channel.isTextBased() && !channel.isVoiceBased() && !channel.isCategory()) continue;
+        if (channel.id === verificationChannel.id || !channel.permissionOverwrites?.edit) continue;
+        try {
+            await channel.permissionOverwrites.edit(
+                unverifiedRole,
+                { ViewChannel: false },
+                { reason: `Hide channel from unverified members during verification setup by ${interaction.user.tag}` }
+            );
+            protectedChannelCount++;
+        } catch (error) {
+            permissionFailures.push({ channelId: channel.id, error: error.message });
+            logger.warn('Failed to apply unverified-role channel visibility overwrite', {
+                guildId: guild.id,
+                channelId: channel.id,
+                roleId: unverifiedRole.id,
+                error: error.message
+            });
+        }
+    }
 
     const verifyEmbed = createEmbed({
         title: "Server Verification",
@@ -224,6 +256,8 @@ async function handleSetup(interaction, guild, client) {
                 `Channel: ${verificationChannel}`,
                 `Verified Role: ${verifiedRole}`,
                 `Unverified Role: ${unverifiedRole}`,
+                `Channels hidden from unverified members: ${protectedChannelCount}`,
+                `Channels that could not be updated: ${permissionFailures.length}`,
                 `Button Text: ${buttonText}`
             ].join('\n')
         )]
