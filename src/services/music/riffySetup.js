@@ -17,6 +17,14 @@ function formatError(error) {
         return 'unknown';
     }
 
+    if (typeof error === 'object' && !(error instanceof Error)) {
+        try {
+            return JSON.stringify(error);
+        } catch {
+            return String(error);
+        }
+    }
+
     const details = {
         name: error.name,
         message: error.message || String(error),
