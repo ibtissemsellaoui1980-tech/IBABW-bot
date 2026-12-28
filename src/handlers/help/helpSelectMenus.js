@@ -128,9 +128,9 @@ async function createCategoryCommandsMenu(category, client) {
     const icon = CATEGORY_ICONS[categoryName] || "🔍";
 
     const categoryCommands = [];
+    const isTierTestingCategory = category === "TierTesting";
 
     try {
-        const isTierTestingCategory = category === "TierTesting";
         const categoryPath = isTierTestingCategory
             ? path.join(__dirname, "../../commands/Community")
             : path.join(__dirname, "../../commands", category);
