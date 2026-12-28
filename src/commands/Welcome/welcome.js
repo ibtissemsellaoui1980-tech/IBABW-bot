@@ -32,7 +32,7 @@ export default {
                     option.setName('ping')
                         .setDescription('Whether to ping the user in the welcome message')
                         .setRequired(false))
-        )
+        ),
 
     async execute(interaction) {
         try {
