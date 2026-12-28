@@ -204,7 +204,7 @@ async function handleSetup(interaction, guild, client) {
             await channel.permissionOverwrites.edit(
                 unverifiedRole,
                 { ViewChannel: false },
-                { reason: `Hide channel from unverified members during verification setup by ${interaction.user.tag}` }
+                `Hide channel from unverified members during verification setup by ${interaction.user.tag}`
             );
             protectedChannelCount++;
         } catch (error) {
