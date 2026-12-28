@@ -87,12 +87,18 @@ function buildPanelEmbed(config) {
 }
 
 function buildPanelButtonRow(config) {
+    const buttonStyles = {
+        primary: ButtonStyle.Primary,
+        secondary: ButtonStyle.Secondary,
+        success: ButtonStyle.Success,
+        danger: ButtonStyle.Danger,
+    };
     return new ActionRowBuilder().addComponents(
         new ButtonBuilder()
             .setCustomId('create_ticket')
             .setLabel(config.ticketButtonLabel || 'Create Ticket')
-            .setStyle(ButtonStyle.Primary)
-            .setEmoji('📩'),
+            .setStyle(buttonStyles[config.ticketButtonStyle] || ButtonStyle.Primary)
+            .setEmoji(config.ticketButtonEmoji || '📩'),
     );
 }
 
