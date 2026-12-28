@@ -32,7 +32,7 @@ export default {
                     option.setName('ping')
                         .setDescription('Whether to ping the user in the goodbye message')
                         .setRequired(false))
-        )
+        ),
 
     async execute(interaction) {
         const deferSuccess = await InteractionHelper.safeDefer(interaction);
