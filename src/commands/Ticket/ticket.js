@@ -186,8 +186,8 @@ description: panelMessage,
                 new ButtonBuilder()
                     .setCustomId(setupId === 'default' ? "create_ticket" : `create_ticket:${setupId}`)
 .setLabel(buttonLabel)
-                    .setStyle(ButtonStyle.Primary)
-                    .setEmoji("📩"),
+                    .setStyle(buttonStyles[buttonColor] || ButtonStyle.Primary)
+                    .setEmoji(buttonEmoji),
             );
 
             try {
