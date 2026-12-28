@@ -45,6 +45,25 @@ export default {
                         )
                         .setRequired(false),
                 )
+                .addStringOption((option) =>
+                    option
+                        .setName("button_color")
+                        .setDescription("Choose the color of the ticket creation button (default: Blue).")
+                        .addChoices(
+                            { name: "Blue", value: "primary" },
+                            { name: "Grey", value: "secondary" },
+                            { name: "Green", value: "success" },
+                            { name: "Red", value: "danger" },
+                        )
+                        .setRequired(false),
+                )
+                .addStringOption((option) =>
+                    option
+                        .setName("button_emoji")
+                        .setDescription("Emoji shown on the ticket creation button (default: 📩).")
+                        .setMaxLength(100)
+                        .setRequired(false),
+                )
                 .addChannelOption((option) =>
                     option
                         .setName("category")
@@ -129,6 +148,14 @@ const panelMessage = interaction.options.getString("panel_message") || "Click th
             const buttonLabel =
                 interaction.options.getString("button_label") ||
 "Create Ticket";
+            const buttonColor = interaction.options.getString("button_color") || "primary";
+            const buttonEmoji = interaction.options.getString("button_emoji") || "📩";
+            const buttonStyles = {
+                primary: ButtonStyle.Primary,
+                secondary: ButtonStyle.Secondary,
+                success: ButtonStyle.Success,
+                danger: ButtonStyle.Danger,
+            };
             const maxTicketsPerUser = interaction.options.getInteger("max_tickets_per_user") ?? 3;
 const dmOnClose = interaction.options.getBoolean("dm_on_close") !== false;
 
@@ -140,6 +167,8 @@ const dmOnClose = interaction.options.getBoolean("dm_on_close") !== false;
                     panelMessageId: existingConfig.ticketPanelMessageId || null,
                     panelMessage: existingConfig.ticketPanelMessage || 'Click the button below to create a support ticket.',
                     buttonLabel: existingConfig.ticketButtonLabel || 'Create Ticket',
+                    buttonStyle: existingConfig.ticketButtonStyle || 'primary',
+                    buttonEmoji: existingConfig.ticketButtonEmoji || '📩',
                     ticketCategoryId: existingConfig.ticketCategoryId || null,
                     ticketClosedCategoryId: existingConfig.ticketClosedCategoryId || null,
                     ticketStaffRoleId: existingConfig.ticketStaffRoleId || null,
@@ -175,6 +204,8 @@ description: panelMessage,
                         panelMessageId: sentPanel?.id || null,
                         panelMessage,
                         buttonLabel,
+                        ticketButtonStyle: buttonColor,
+                        ticketButtonEmoji: buttonEmoji,
                         ticketCategoryId: categoryChannel ? categoryChannel.id : null,
                         ticketClosedCategoryId: closedCategoryChannel ? closedCategoryChannel.id : null,
                         ticketStaffRoleId: staffRole ? staffRole.id : null,
@@ -193,6 +224,8 @@ description: panelMessage,
                         currentConfig.ticketPanelMessageId = setup.panelMessageId;
                         currentConfig.ticketPanelMessage = setup.panelMessage;
                         currentConfig.ticketButtonLabel = setup.buttonLabel;
+                        currentConfig.ticketButtonStyle = setup.ticketButtonStyle;
+                        currentConfig.ticketButtonEmoji = setup.ticketButtonEmoji;
                         currentConfig.maxTicketsPerUser = setup.maxTicketsPerUser;
                         currentConfig.dmOnClose = setup.dmOnClose;
                     }
