@@ -50,6 +50,75 @@ async function execute(interaction) {
       );
     }
 
+
+    if (interaction.commandName === 'changebotbanner') {
+      const attachment = interaction.options.getAttachment('image');
+
+      if (!attachment) {
+        await interaction.client.rest.patch(
+          `/guilds/${interaction.guild.id}/members/@me`,
+          {
+            body: { banner: null },
+            reason: `Server bot banner reset by ${interaction.user.tag}`
+          }
+        );
+
+        return interaction.editReply(
+          `Reset my server profile banner in **${interaction.guild.name}** to the global bot banner.`
+        );
+      }
+
+      if (attachment.size > MAX_AVATAR_SIZE) {
+        return interaction.editReply('That image is too large. The maximum file size is 10 MB.');
+      }
+
+      const extension = attachment.name?.split('.').pop()?.toLowerCase();
+      const declaredType = attachment.contentType?.split(';')[0].toLowerCase();
+      if (
+        (declaredType && !IMAGE_TYPES.has(declaredType)) ||
+        (!declaredType && !IMAGE_EXTENSIONS.has(extension))
+      ) {
+        return interaction.editReply('Please upload a PNG, JPG, WEBP, or GIF image.');
+      }
+
+      const response = await fetch(attachment.url);
+      if (!response.ok) {
+        return interaction.editReply('I could not download that attachment. Please upload it again.');
+      }
+
+      const buffer = Buffer.from(await response.arrayBuffer());
+      if (!buffer.length || buffer.length > MAX_AVATAR_SIZE) {
+        return interaction.editReply('The image is empty or exceeds the 10 MB size limit.');
+      }
+
+      const responseType = response.headers.get('content-type')?.split(';')[0].toLowerCase();
+      if (responseType && !IMAGE_TYPES.has(responseType)) {
+        return interaction.editReply('The attachment does not appear to be a supported image.');
+      }
+
+      const mimeType = responseType || declaredType || ({
+        png: 'image/png',
+        jpg: 'image/jpeg',
+        jpeg: 'image/jpeg',
+        webp: 'image/webp',
+        gif: 'image/gif'
+      })[extension];
+
+      await interaction.client.rest.patch(
+        `/guilds/${interaction.guild.id}/members/@me`,
+        {
+          body: {
+            banner: `data:${mimeType};base64,${buffer.toString('base64')}`
+          },
+          reason: `Server bot banner changed by ${interaction.user.tag}`
+        }
+      );
+
+      return interaction.editReply(
+        `Updated my server-specific profile banner in **${interaction.guild.name}**. My global banner is unchanged.`
+      );
+    }
+
     if (interaction.commandName === 'changebotpfp') {
       const attachment = interaction.options.getAttachment('image');
 
@@ -141,4 +210,19 @@ const changeBotPfp = {
   execute
 };
 
-export default [changeBotNick, changeBotPfp];
+
+const changeBotBanner = {
+  data: new SlashCommandBuilder()
+    .setName('changebotbanner')
+    .setDescription('Change or reset the bot profile banner in this server.')
+    .setDefaultMemberPermissions(PermissionFlagsBits.Administrator)
+    .addAttachmentOption(option =>
+      option
+        .setName('image')
+        .setDescription('New server profile banner; leave empty to reset it.')
+        .setRequired(false)
+    ),
+  execute
+};
+
+export default [changeBotNick, changeBotPfp, changeBotBanner];
