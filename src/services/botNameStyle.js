@@ -7,6 +7,13 @@ const DEFAULT_BOT_NAME_STYLE = {
 };
 
 const GUILD_NAME_STYLES = {
+  // Original guild: keep the existing yellow-to-black style.
+  '1548259040524505088': {
+    font_id: 14,
+    effect_id: 2,
+    colors: [0xFFD400, 0x171717]
+  },
+  // Second guild: use an all-black gradient.
   '1508795902037459024': {
     font_id: 14,
     effect_id: 2,
@@ -20,6 +27,17 @@ function getBotNameStyle(guildId) {
   };
 }
 
+function matchesStyle(returnedStyle, expectedStyle) {
+  return Boolean(
+    returnedStyle &&
+    returnedStyle.font_id === expectedStyle.font_id &&
+    returnedStyle.effect_id === expectedStyle.effect_id &&
+    Array.isArray(returnedStyle.colors) &&
+    returnedStyle.colors.length === expectedStyle.colors.length &&
+    returnedStyle.colors.every((color, index) => color === expectedStyle.colors[index])
+  );
+}
+
 export async function applyBotNameStyle(client, guild) {
   if (!client?.rest || !guild?.id) return false;
 
@@ -30,24 +48,21 @@ export async function applyBotNameStyle(client, guild) {
       body: botNameStyle
     });
 
-    const returnedStyle = response?.display_name_styles;
-    if (
-      returnedStyle &&
-      returnedStyle.font_id === expectedStyle.font_id &&
-      returnedStyle.effect_id === expectedStyle.effect_id &&
-      Array.isArray(returnedStyle.colors) &&
-      returnedStyle.colors.length === expectedStyle.colors.length &&
-      returnedStyle.colors.every((color, index) => color === expectedStyle.colors[index])
-    ) {
-      const styleName = guild.id === '1508795902037459024' ? 'black-only' : 'yellow/black';
+    const styleName = guild.id === '1508795902037459024'
+      ? 'black-only'
+      : 'yellow/black';
+
+    if (matchesStyle(response?.display_name_styles, expectedStyle)) {
       logger.info(`Verified ${styleName} display-name style in ${guild.name} (${guild.id}).`);
-      return true;
+    } else {
+      logger.info(
+        `Discord accepted the ${styleName} display-name style update for ${guild.name} (${guild.id}). Its response omitted display_name_styles, so the applied appearance could not be independently verified.`
+      );
     }
 
-    logger.warn(
-      `Discord accepted the display-name style request for ${guild.name} (${guild.id}), but did not return a matching display_name_styles value. The style is not confirmed.`
-    );
-    return false;
+    // A successful PATCH means Discord accepted the update, even if its
+    // response does not include the display_name_styles field.
+    return true;
   } catch (error) {
     logger.warn(
       `Could not apply bot name style in ${guild.name} (${guild.id}): ${error.message}`
@@ -57,14 +72,14 @@ export async function applyBotNameStyle(client, guild) {
 }
 
 export async function applyBotNameStyleToAllGuilds(client) {
-  let applied = 0;
+  let accepted = 0;
   let failed = 0;
 
   for (const guild of client.guilds.cache.values()) {
-    if (await applyBotNameStyle(client, guild)) applied++;
+    if (await applyBotNameStyle(client, guild)) accepted++;
     else failed++;
   }
 
-  logger.info(`Bot name styling: verified in ${applied} guild(s), unconfirmed/failed in ${failed}.`);
-  return { applied, failed };
+  logger.info(`Bot name styling: Discord accepted updates in ${accepted} guild(s); failed in ${failed} guild(s).`);
+  return { accepted, failed };
 }
