@@ -3,7 +3,6 @@ import {
   SlashCommandBuilder
 } from 'discord.js';
 
-const MAX_AVATAR_SIZE = 10 * 1024 * 1024;
 const IMAGE_TYPES = new Set([
   'image/png',
   'image/jpeg',
@@ -68,10 +67,6 @@ async function execute(interaction) {
         );
       }
 
-      if (attachment.size > MAX_AVATAR_SIZE) {
-        return interaction.editReply('That image is too large. The maximum file size is 10 MB.');
-      }
-
       const extension = attachment.name?.split('.').pop()?.toLowerCase();
       const declaredType = attachment.contentType?.split(';')[0].toLowerCase();
       if (
@@ -87,8 +82,8 @@ async function execute(interaction) {
       }
 
       const buffer = Buffer.from(await response.arrayBuffer());
-      if (!buffer.length || buffer.length > MAX_AVATAR_SIZE) {
-        return interaction.editReply('The image is empty or exceeds the 10 MB size limit.');
+      if (!buffer.length) {
+        return interaction.editReply('The uploaded image is empty.');
       }
 
       const responseType = response.headers.get('content-type')?.split(';')[0].toLowerCase();
