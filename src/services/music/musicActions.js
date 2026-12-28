@@ -509,6 +509,24 @@ export async function clearQueue(client, interaction) {
     return successEmbed('Queue Cleared', 'All queued tracks were removed.');
 }
 
+export async function setAutoplay(client, interaction, enabled) {
+    const player = getPlayer(client, interaction.guild.id);
+    if (player) {
+        assertCanControl(interaction.member, player);
+    } else {
+        assertInVoice(interaction.member);
+    }
+
+    const guildData = getGuildMusicData(interaction.guild.id);
+    guildData.autoplay = enabled;
+    return successEmbed(
+        'Autoplay',
+        enabled
+            ? 'Autoplay enabled. When the queue ends, the player will request another recommended track.'
+            : 'Autoplay disabled. Playback will end when the queue is empty.',
+    );
+}
+
 export async function setTwentyFourSeven(client, interaction, enabled) {
     const guildData = getGuildMusicData(interaction.guild.id);
     guildData.twentyFourSeven = enabled;
