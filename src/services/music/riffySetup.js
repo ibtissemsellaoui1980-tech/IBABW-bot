@@ -3,6 +3,7 @@ import { GatewayDispatchEvents } from 'discord.js';
 import { logger } from '../../utils/logger.js';
 import lavalinkConfig from '../../config/music/lavalink.js';
 import { setupPlayerHandler } from './playerHandler.js';
+import { startLavalinkDiagnostics } from './lavalinkDiagnostics.js';
 
 const require = createRequire(import.meta.url);
 const { Riffy } = require('riffy');
@@ -38,6 +39,7 @@ export function initializeMusic(client) {
     });
 
     setupPlayerHandler(client);
+    startLavalinkDiagnostics(client);
 
     // Riffy needs the Discord client ID after the gateway is ready to manage voice connections.
     client.once('ready', () => {
