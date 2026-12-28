@@ -37,7 +37,7 @@ export default {
             await channel.permissionOverwrites.edit(
                 role,
                 { ViewChannel: false },
-                { reason: 'Keep newly created channels hidden from unverified members' }
+                'Keep newly created channels hidden from unverified members'
             );
 
             logger.info('Applied unverified-role visibility restriction to newly created channel', {
