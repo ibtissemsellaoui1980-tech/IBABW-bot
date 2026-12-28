@@ -7,6 +7,28 @@ function getNodeName(node) {
     return node?.name || node?.options?.name || node?.host || 'unknown';
 }
 
+function stringifyDetails(value) {
+    if (value instanceof Error) {
+        return JSON.stringify({
+            name: value.name,
+            message: value.message,
+            code: value.code,
+            cause: value.cause?.message,
+            causeCode: value.cause?.code,
+        });
+    }
+
+    if (value && typeof value === 'object') {
+        try {
+            return JSON.stringify(value);
+        } catch {
+            return String(value);
+        }
+    }
+
+    return String(value ?? 'not provided');
+}
+
 function getPlayerNodeName(player) {
     return getNodeName(player?.node || null);
 }
@@ -117,14 +139,14 @@ export function startLavalinkDiagnostics(client) {
     };
 
     const onNodeDisconnect = (node, reason) => {
-        logger.warn(`[Lavalink Diagnostics] NODE_DISCONNECTED ${getNodeName(node)} reason=${String(reason?.message || reason || 'not provided')}`);
+        logger.warn(`[Lavalink Diagnostics] NODE_DISCONNECTED ${getNodeName(node)} reason=${stringifyDetails(reason)}`);
         report('node disconnected');
     };
 
     const onNodeError = (source, error) => {
         const node = source?.node || source;
         const name = source?.guildId ? `player guild ${source.guildId}` : getNodeName(node);
-        logger.error(`[Lavalink Diagnostics] NODE_OR_PLAYER_ERROR target=${name} code=${error?.code || 'unknown'} message=${error?.message || String(error)}`);
+        logger.error(`[Lavalink Diagnostics] NODE_OR_PLAYER_ERROR target=${name} details=${stringifyDetails(error)}`);
     };
 
     const onTrackStart = (player, track) => {
@@ -138,7 +160,7 @@ export function startLavalinkDiagnostics(client) {
 
     const onTrackError = (player, track, payload) => {
         const error = payload?.error || payload;
-        logger.error(`[Lavalink Diagnostics] TRACK_ERROR guild=${player?.guildId || 'unknown'} node=${getPlayerNodeName(player)} title=${track?.info?.title || 'unknown'} error=${error?.message || error?.cause?.message || String(error || 'unknown')}`);
+        logger.error(`[Lavalink Diagnostics] TRACK_ERROR guild=${player?.guildId || 'unknown'} node=${getPlayerNodeName(player)} title=${track?.info?.title || 'unknown'} error=${stringifyDetails(error)}`);
         report('track error');
     };
 
