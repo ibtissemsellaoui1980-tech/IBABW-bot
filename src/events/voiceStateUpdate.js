@@ -32,20 +32,18 @@ export default {
         try {
             const config = await getJoinToCreateConfig(client, guildId);
 
-            if (!config.enabled || config.triggerChannels.length === 0) {
-                return;
-            }
+            if (config.enabled && config.triggerChannels.length > 0) {
+                if (!oldState.channel && newState.channel) {
+                    await handleVoiceJoin(client, newState, config);
+                }
 
-            if (!oldState.channel && newState.channel) {
-                await handleVoiceJoin(client, newState, config);
-            }
+                if (oldState.channel && !newState.channel) {
+                    await handleVoiceLeave(client, oldState, config);
+                }
 
-            if (oldState.channel && !newState.channel) {
-                await handleVoiceLeave(client, oldState, config);
-            }
-
-            if (oldState.channel && newState.channel && oldState.channel.id !== newState.channel.id) {
-                await handleVoiceMove(client, oldState, newState, config);
+                if (oldState.channel && newState.channel && oldState.channel.id !== newState.channel.id) {
+                    await handleVoiceMove(client, oldState, newState, config);
+                }
             }
 
         } catch (error) {
