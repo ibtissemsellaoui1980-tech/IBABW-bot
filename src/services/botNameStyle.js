@@ -1,36 +1,46 @@
 import { logger } from '../utils/logger.js';
 
-// Discord's per-server display-name styles are undocumented and may change.
-// Current observed member shape: display_name_styles: { font_id, effect_id, colors }.
-const BOT_NAME_STYLE = {
-  display_name_styles: {
-    font_id: 14, // Mainframe (Orbitron)
-    effect_id: 2, // Gradient
-    colors: [
-      0xFFD400, // Gold yellow
-      0x171717  // Near-black
-    ]
+const DEFAULT_BOT_NAME_STYLE = {
+  font_id: 14,
+  effect_id: 2,
+  colors: [0xFFD400, 0x171717]
+};
+
+const GUILD_NAME_STYLES = {
+  '1508795902037459024': {
+    font_id: 14,
+    effect_id: 2,
+    colors: [0x000000, 0x000000]
   }
 };
+
+function getBotNameStyle(guildId) {
+  return {
+    display_name_styles: GUILD_NAME_STYLES[guildId] || DEFAULT_BOT_NAME_STYLE
+  };
+}
 
 export async function applyBotNameStyle(client, guild) {
   if (!client?.rest || !guild?.id) return false;
 
   try {
+    const botNameStyle = getBotNameStyle(guild.id);
+    const expectedStyle = botNameStyle.display_name_styles;
     const response = await client.rest.patch(`/guilds/${guild.id}/members/@me`, {
-      body: BOT_NAME_STYLE
+      body: botNameStyle
     });
 
     const returnedStyle = response?.display_name_styles;
     if (
       returnedStyle &&
-      returnedStyle.font_id === BOT_NAME_STYLE.display_name_styles.font_id &&
-      returnedStyle.effect_id === BOT_NAME_STYLE.display_name_styles.effect_id &&
+      returnedStyle.font_id === expectedStyle.font_id &&
+      returnedStyle.effect_id === expectedStyle.effect_id &&
       Array.isArray(returnedStyle.colors) &&
-      returnedStyle.colors.length === BOT_NAME_STYLE.display_name_styles.colors.length &&
-      returnedStyle.colors.every((color, index) => color === BOT_NAME_STYLE.display_name_styles.colors[index])
+      returnedStyle.colors.length === expectedStyle.colors.length &&
+      returnedStyle.colors.every((color, index) => color === expectedStyle.colors[index])
     ) {
-      logger.info(`Verified yellow/black display-name style in ${guild.name} (${guild.id}).`);
+      const styleName = guild.id === '1508795902037459024' ? 'black-only' : 'yellow/black';
+      logger.info(`Verified ${styleName} display-name style in ${guild.name} (${guild.id}).`);
       return true;
     }
 
