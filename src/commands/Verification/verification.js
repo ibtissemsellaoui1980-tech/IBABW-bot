@@ -124,10 +124,10 @@ async function handleSetup(interaction, guild, client) {
         PermissionFlagsBits.SendMessages,
         PermissionFlagsBits.EmbedLinks
     ];
-    const missingChannelPerms = requiredChannelPermissions.filter(perm => 
+    const missingChannelPerms = requiredChannelPermissions.filter(perm =>
         !verificationChannel.permissionsFor(botMember).has(perm)
     );
-    
+
     if (missingChannelPerms.length > 0) {
         throw createError(
             `Missing channel permissions: ${missingChannelPerms.join(', ')}`,
@@ -198,7 +198,8 @@ async function handleSetup(interaction, guild, client) {
     let protectedChannelCount = 0;
     const permissionFailures = [];
     for (const channel of guild.channels.cache.values()) {
-        if (!channel.isTextBased() && !channel.isVoiceBased() && !channel.isCategory()) continue;
+        const isCategory = channel.type === ChannelType.GuildCategory;
+        if (!channel.isTextBased() && !channel.isVoiceBased() && !isCategory) continue;
         if (channel.id === verificationChannel.id || !channel.permissionOverwrites?.edit) continue;
         try {
             await channel.permissionOverwrites.edit(
